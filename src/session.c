@@ -267,6 +267,11 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
         *out = (uint64_t)(uintptr_t)p;
         return 1;
     }
+    p = chm_gles_lookup(name);
+    if (p) {
+        *out = (uint64_t)(uintptr_t)p;
+        return 1;
+    }
     record_missing(s, image, name, weak);
     *out = 0;
     return 0;

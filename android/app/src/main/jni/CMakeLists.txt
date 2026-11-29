@@ -22,7 +22,8 @@ add_library(chimera SHARED
         ${ROOT}/third_party/yxml/yxml.c
         ${ROOT}/src/trap.c
         ${ROOT}/src/loader.c
-        ${ROOT}/src/swift_bridge.c)
+        ${ROOT}/src/swift_bridge.c
+        ${ROOT}/src/gles_bridge.c)
 
 add_library(chimera_crypto STATIC IMPORTED)
 set_target_properties(chimera_crypto PROPERTIES IMPORTED_LOCATION ${ROOT}/crypto-android/lib/libcrypto.a)
