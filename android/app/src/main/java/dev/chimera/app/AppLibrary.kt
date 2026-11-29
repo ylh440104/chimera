@@ -142,6 +142,9 @@ internal class AppLibrary(private val files: File, private val cache: File) {
         val magic = executable.inputStream().use { source -> List(4) { source.read().toByte() } }
         require(magic in listOf(listOf(0xcf, 0xfa, 0xed, 0xfe), listOf(0xca, 0xfe, 0xba, 0xbe),
             listOf(0xbe, 0xba, 0xfe, 0xca), listOf(0xca, 0xfe, 0xba, 0xbf)).map { it.map(Int::toByte) }) { "可执行文件不是 Mach-O" }
+        val binary = MachO.inspect(executable)
+        require(binary.arm64) { "IPA 不含 arm64 架构，无法运行" }
+        require(!binary.encrypted) { "IPA 已加密（App Store 加密二进制），无法运行" }
         val key = keyFor(metadata.identifier)
         acquire(key).use {
             if (!replace) find(key)?.let { return it }
