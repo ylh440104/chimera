@@ -1,7 +1,5 @@
 #include <dlfcn.h>
 
-void chm_gles_set_surface(void *window, int width, int height);
-
 typedef struct {
     void *display, *config, *context, *surface;
     void *window;

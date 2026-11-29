@@ -149,6 +149,7 @@ extern void (*chm_web_render_hook)(void *, const void *, size_t);
 void *chm_network_page(const char *address, void *view);
 void *chm_swift_lookup(const char *name);
 void *chm_gles_lookup(const char *name);
+void chm_gles_set_surface(void *window, int width, int height);
 chm_session *chm_foundation_session(void);
 void *chm_foundation_lookup_metaclass(const char *name);
 void *chm_foundation_class_ro(void *cls);
