@@ -27,9 +27,11 @@ jobs:
         run: |
           set -e
           mkdir -p out
-          core=$(find sdk -path '*android*aarch64*' -name 'libswiftCore.so' | head -1)
-          test -n "$core"
-          cp "$core" out/libswiftCore.so
+          dir=$(find sdk -type d -path '*aarch64-linux-android' | head -1)
+          test -n "$dir"
+          ls -l "$dir" | head -40
+          cp "$dir"/libswift*.so out/
+          cp "$dir"/libdispatch.so out/ 2>/dev/null || true
           cxx=$(find sdk -name 'libc++_shared.so' | grep -m1 aarch64 || true)
           if [ -n "$cxx" ]; then cp "$cxx" out/libc++_shared.so; fi
           ls -l out
