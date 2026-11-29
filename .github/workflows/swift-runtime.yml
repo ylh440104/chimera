@@ -30,8 +30,7 @@ jobs:
           dir=$(find sdk -type d -path '*usr/lib/aarch64-linux-android' | head -1)
           test -n "$dir"
           ls -l "$dir" | head -40
-          cp "$dir"/libswift*.so out/
-          cp "$dir"/libFoundation*.so out/ 2>/dev/null || true
+          cp "$dir"/*.so out/ 2>/dev/null || true
           cp "$dir"/libdispatch.so out/ 2>/dev/null || true
           cxx=$(find sdk -name 'libc++_shared.so' | grep -m1 aarch64 || true)
           if [ -n "$cxx" ]; then cp "$cxx" out/libc++_shared.so; fi
