@@ -31,5 +31,3 @@ target_link_options(chimera PRIVATE -Wl,--exclude-libs,libcrypto.a)
 target_link_libraries(chimera chimera_crypto)
 
 target_link_libraries(chimera log m dl z)
-add_library(android-spawn SHARED spawn/spawn_shim.c)
-target_compile_options(android-spawn PRIVATE -Wall -Wextra -Werror)
