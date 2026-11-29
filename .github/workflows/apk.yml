@@ -130,6 +130,7 @@ jobs:
           mkdir -p "$dir"
           curl -fL --retry 4 --retry-all-errors -o /tmp/swift-runtime.tgz https://github.com/ylh440104/chimera/releases/download/swift-runtime/swift-runtime-arm64.tgz
           tar -xzf /tmp/swift-runtime.tgz -C "$dir"
+          rm -f "$dir/libandroid-spawn.so"
           ls -l "$dir"
       - name: build libdispatch
         run: |
