@@ -8,7 +8,7 @@
 
 #define CHM_MAX_SEGS 32
 #define CHM_MAX_DYLIBS 32
-#define CHM_MAX_NAME 256
+#define CHM_MAX_NAME 1024
 
 #define CHM_MH_MAGIC_64 0xfeedfacfu
 #define CHM_CPU_ARM64 0x0100000cu

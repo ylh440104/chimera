@@ -148,8 +148,14 @@ static int parse_symbols(chm_image *img, const uint8_t *p, uint32_t size)
         if (!end)
             return chm_fail(img, "unterminated symbol");
         size_t n = (size_t)(end - name);
-        if (n >= sizeof(s->name))
-            return chm_fail(img, "symbol name too long");
+        if (n >= sizeof(s->name)) {
+            s->name[0] = 0;
+            s->type = nl.n_type;
+            s->sect = nl.n_sect;
+            s->desc = nl.n_desc;
+            s->value = nl.n_value;
+            continue;
+        }
         memcpy(s->name, name, n + 1);
         s->type = nl.n_type;
         s->sect = nl.n_sect;
