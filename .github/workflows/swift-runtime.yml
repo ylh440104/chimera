@@ -37,6 +37,20 @@ jobs:
           ls -l out
           file out/libswiftCore.so
           nm -D --defined-only out/libswiftCore.so | grep -c '\$s' || true
+      - name: build libdispatch
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build
+          git clone --depth 1 -b swift-6.2-RELEASE https://github.com/swiftlang/swift-corelibs-libdispatch.git libdispatch-src
+          ndk=${ANDROID_HOME}/ndk/26.1.10909125
+          cmake -S libdispatch-src -B dispatch-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build dispatch-build -j4
+          find dispatch-build -name 'libdispatch.so' -print
+          cp "$(find dispatch-build -name 'libdispatch.so' | head -1)" out/libdispatch.so
       - name: publish runtime
         env:
           GH_TOKEN: ${{ github.token }}
