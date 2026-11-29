@@ -29,6 +29,8 @@ class Native {
         external fun transferProgress(token: Long, done: Long, total: Long): Int
 
         @JvmStatic
+        external fun surface(surface: android.view.Surface?, width: Int, height: Int)
+
         external fun paint(target: FramePainter, width: Int, height: Int): Int
 
         @JvmStatic

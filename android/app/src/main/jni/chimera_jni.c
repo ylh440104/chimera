@@ -203,6 +203,13 @@ static void draw_to_android(void *context, const chm_draw_command *command)
     (*env)->PopLocalFrame(env, NULL);
 }
 
+JNIEXPORT void JNICALL Java_dev_chimera_app_Native_surface(JNIEnv *env, jclass cls, jobject surface, jint width, jint height)
+{
+    (void)env;
+    (void)cls;
+    chm_gles_set_surface(surface, width, height);
+}
+
 JNIEXPORT jint JNICALL Java_dev_chimera_app_Native_paint(JNIEnv *env, jclass cls,
                                                         jobject target, jint width, jint height)
 {
