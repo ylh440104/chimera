@@ -27,7 +27,7 @@ jobs:
         run: |
           set -e
           mkdir -p out
-          dir=$(find sdk -type d -path '*aarch64-linux-android' | head -1)
+          dir=$(find sdk -type d -path '*usr/lib/aarch64-linux-android' | head -1)
           test -n "$dir"
           ls -l "$dir" | head -40
           cp "$dir"/libswift*.so out/
