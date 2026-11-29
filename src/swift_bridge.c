@@ -7,6 +7,7 @@ static void *g_swift_handle;
 static int g_swift_state;
 
 static const char *g_swift_libraries[] = {
+    "libBlocksRuntime.so",
     "libc++_shared.so",
     "libswiftCore.so",
     "libswiftAndroid.so",

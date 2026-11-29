@@ -128,11 +128,8 @@ jobs:
           set -e
           dir=android/app/src/main/jniLibs/arm64-v8a
           mkdir -p "$dir"
-          base=https://github.com/ylh440104/chimera/releases/download/swift-runtime
-          curl -fL --retry 4 --retry-all-errors -o "$dir/libc++_shared.so" "$base/libc._shared.so"
-          for f in libswiftCore.so libswiftAndroid.so libswiftDispatch.so libdispatch.so libswift_Concurrency.so libswift_StringProcessing.so libswift_RegexParser.so libswiftSwiftOnoneSupport.so libFoundationEssentials.so libFoundationInternationalization.so libFoundationNetworking.so libFoundation.so; do
-            curl -fL --retry 4 --retry-all-errors -o "$dir/$f" "$base/$f"
-          done
+          curl -fL --retry 4 --retry-all-errors -o /tmp/swift-runtime.tgz https://github.com/ylh440104/chimera/releases/download/swift-runtime/swift-runtime-arm64.tgz
+          tar -xzf /tmp/swift-runtime.tgz -C "$dir"
           ls -l "$dir"
       - name: assemble
         env:
