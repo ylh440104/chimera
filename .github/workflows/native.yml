@@ -65,7 +65,7 @@ jobs:
           SRC="src/macho.c src/fixups.c src/session.c src/objc.c src/objc_arm64.S \
                src/libcshim.c src/dispatch.c src/foundation.c src/frameworks.c \
                src/format.c src/uikit.c src/scene.c src/scene_manifest.c yxml.o \
-               src/trap.c src/loader.c"
+               src/trap.c src/loader.c src/swift_bridge.c"
           for tool in chmdump chmdemand chimera_run; do
             cc -O2 -g -Wall -Wextra -Werror -std=gnu11 -pthread -Iinclude -Ithird_party/yxml -Icrypto-native/include -o "$tool" "tools/$tool.c" $SRC crypto-native/lib/libcrypto.a -lm -ldl -lz
           done

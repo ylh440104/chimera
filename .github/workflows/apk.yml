@@ -123,6 +123,17 @@ jobs:
             fi
           done
 
+      - name: swift runtime libs
+        run: |
+          set -e
+          dir=android/app/src/main/jniLibs/arm64-v8a
+          mkdir -p "$dir"
+          base=https://github.com/ylh440104/chimera/releases/download/swift-runtime
+          curl -fL --retry 4 --retry-all-errors -o "$dir/libc++_shared.so" "$base/libc._shared.so"
+          for f in libswiftCore.so libswiftAndroid.so libswiftDispatch.so libdispatch.so libswift_Concurrency.so libswift_StringProcessing.so libswift_RegexParser.so libswiftSwiftOnoneSupport.so libFoundationEssentials.so libFoundationInternationalization.so libFoundationNetworking.so libFoundation.so; do
+            curl -fL --retry 4 --retry-all-errors -o "$dir/$f" "$base/$f"
+          done
+          ls -l "$dir"
       - name: assemble
         env:
           CHIMERA_KEYSTORE_PATH: ${{ runner.temp }}/chimera.p12
@@ -165,7 +176,7 @@ jobs:
           "$compiler" -O2 -g -Wall -Wextra -Werror -std=gnu11 -pthread -Iinclude -Ithird_party/yxml -Icrypto-android/include \
             -o dist/test_formatters_android tests/test_formatters.c src/macho.c src/fixups.c src/session.c \
             src/objc.c src/objc_arm64.S src/libcshim.c src/dispatch.c src/foundation.c src/frameworks.c \
-            src/format.c src/uikit.c src/scene.c src/scene_manifest.c src/trap.c src/loader.c \
+            src/format.c src/uikit.c src/scene.c src/scene_manifest.c src/trap.c src/loader.c src/swift_bridge.c \
             "$RUNNER_TEMP/yxml-android.o" crypto-android/lib/libcrypto.a -lm -ldl -lz
           cd dist
           sha256sum test_formatters_android >> SHA256SUMS
