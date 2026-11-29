@@ -131,6 +131,18 @@ jobs:
           curl -fL --retry 4 --retry-all-errors -o /tmp/swift-runtime.tgz https://github.com/ylh440104/chimera/releases/download/swift-runtime/swift-runtime-arm64.tgz
           tar -xzf /tmp/swift-runtime.tgz -C "$dir"
           ls -l "$dir"
+      - name: build libdispatch
+        run: |
+          set -e
+          git clone --depth 1 -b swift-6.2-RELEASE https://github.com/swiftlang/swift-corelibs-libdispatch.git dispatch-src
+          ndk=$ANDROID_HOME/ndk/26.1.10909125
+          cmake -S dispatch-src -B dispatch-build \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build dispatch-build -j4
+          cp "$(find dispatch-build -name 'libdispatch.so' | head -1)" android/app/src/main/jniLibs/arm64-v8a/libdispatch.so
+          ls -l android/app/src/main/jniLibs/arm64-v8a/libdispatch.so
       - name: assemble
         env:
           CHIMERA_KEYSTORE_PATH: ${{ runner.temp }}/chimera.p12
