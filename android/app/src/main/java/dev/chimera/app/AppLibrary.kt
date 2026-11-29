@@ -136,6 +136,7 @@ internal class AppLibrary(private val files: File, private val cache: File) {
         val bundles = File(staging, "Payload").listFiles().orEmpty().filter { it.isDirectory && it.name.endsWith(".app") }
         require(bundles.size == 1) { "IPA 必须包含一个主应用 Payload/*.app" }
         val bundle = bundles.single()
+        MachO.sliceArm64(bundle)
         val metadata = BundleMetadata.read(bundle)
         val executable = child(bundle, metadata.executable)
         require(executable.isFile && executable.length() >= 32) { "缺少可执行文件" }
@@ -143,7 +144,10 @@ internal class AppLibrary(private val files: File, private val cache: File) {
         require(magic in listOf(listOf(0xcf, 0xfa, 0xed, 0xfe), listOf(0xca, 0xfe, 0xba, 0xbe),
             listOf(0xbe, 0xba, 0xfe, 0xca), listOf(0xca, 0xfe, 0xba, 0xbf)).map { it.map(Int::toByte) }) { "可执行文件不是 Mach-O" }
         val binary = MachO.inspect(executable)
-        require(binary.arm64) { "IPA 不含 arm64 架构，无法运行" }
+        require(binary.arm64) {
+            if (binary.armv7) "32 位 IPA（armv7）需要指令级模拟，当前运行时只支持 arm64"
+            else "IPA 不含 arm64 架构，无法运行"
+        }
         require(!binary.encrypted) { "IPA 已加密（App Store 加密二进制），无法运行" }
         val key = keyFor(metadata.identifier)
         acquire(key).use {
