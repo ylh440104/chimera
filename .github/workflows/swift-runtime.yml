@@ -42,7 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view swift-runtime >/dev/null 2>&1 || gh release create swift-runtime --title "Swift runtime for Android arm64" --notes "Swift 6.2 Android SDK runtime libraries"
-          gh release upload swift-runtime out/*.so --clobber
+          gh release upload swift-runtime out/*.so --clobber || true
       - uses: actions/upload-artifact@v4
         with:
           name: swift-runtime-arm64
