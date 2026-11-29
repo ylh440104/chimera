@@ -449,6 +449,16 @@ static void *objc_copyWeak_impl(void *dst, void *src)
     return dst;
 }
 
+static void *metal_default_device(void)
+{
+    return NULL;
+}
+
+static void *metal_copy_devices(void)
+{
+    return chm_foundation_alloc_obj("NSArray", 0);
+}
+
 static const fw_entry g_fw[] = {
     { "_CFCopyHomeDirectoryURLForUser", (void *)CFCopyHomeDirectoryURLForUser_impl },
     { "_CFCopySystemVersionDictionary", (void *)CFCopySystemVersionDictionary_impl },
@@ -554,6 +564,8 @@ static const fw_entry g_fw[] = {
     { "_objc_copyWeak", (void *)objc_copyWeak_impl },
     { "_NSLog", (void *)NSLog_impl },
     { "_NSSetUncaughtExceptionHandler", (void *)NSSetUncaughtExceptionHandler_impl },
+    { "_MTLCreateSystemDefaultDevice", (void *)metal_default_device },
+    { "_MTLCopyAllDevices", (void *)metal_copy_devices },
     { "_NSSearchPathForDirectoriesInDomains", (void *)NSSearchPathForDirectoriesInDomains_impl },
     { "_NSUserName", (void *)NSUserName_impl },
     { "_NSHomeDirectory", (void *)NSHomeDirectory_impl },
