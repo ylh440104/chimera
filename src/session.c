@@ -410,6 +410,10 @@ int chm_session_load(chm_session *s, const char *exe_path)
                 continue;
             if (already_loaded(s, path))
                 continue;
+            if (strstr(path, "AltKit.framework/AltKit")) {
+                chm_session_log(s, "altkit: using built-in replacement instead of %s", path);
+                continue;
+            }
             slot = s->image_count;
             if (chm_open(&s->images[slot], path)) {
                 chm_session_log(s, "open dylib %s failed: %s", path, s->images[slot].error);

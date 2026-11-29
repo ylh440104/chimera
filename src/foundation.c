@@ -162,6 +162,9 @@ static const struct {
     { "NSURLCache", "NSObject", 32 },
     { "NSCachedURLResponse", "NSObject", 32 },
     { "NSNetService", "NSObject", 64 },
+    { "ALTServerManager", "NSObject", 64 },
+    { "ALTServer", "NSObject", 64 },
+    { "ALTServerConnection", "NSObject", 64 },
     { "NSNetServiceBrowser", "NSObject", 64 },
     { "OS_dispatch_group", "NSObject", 64 },
     { "OS_dispatch_queue", "NSObject", 64 },
@@ -2318,6 +2321,7 @@ static void *bundle_id(void *self, const char *sel)
 #include "foundation_url_configuration.inc"
 #include "foundation_support.inc"
 #include "foundation_session.inc"
+#include "foundation_altkit.inc"
 #include "foundation_extra.inc"
 static const struct {
     const char *sel;
@@ -2540,6 +2544,7 @@ void chm_foundation_init(chm_session *s)
     chm_objc_register_host(s, url_configuration_methods, sizeof(url_configuration_methods) / sizeof(*url_configuration_methods));
     chm_objc_register_host(s, support_methods, sizeof(support_methods) / sizeof(*support_methods));
     chm_objc_register_host(s, session_methods, sizeof(session_methods) / sizeof(*session_methods));
+    chm_objc_register_host(s, altkit_methods, sizeof(altkit_methods) / sizeof(*altkit_methods));
     chm_objc_register_host(s, extra_foundation_methods, sizeof(extra_foundation_methods) / sizeof(*extra_foundation_methods));
     for (k = 0; g_methods[k].sel; k++) {
         chm_method_reg m;
