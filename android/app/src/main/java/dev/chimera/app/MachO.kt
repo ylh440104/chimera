@@ -51,7 +51,7 @@ object MachO {
         require(magic == MH_MAGIC_64 || magic == MH_CIGAM_64) { "可执行文件不是 64 位 Mach-O" }
         val type = header.getInt(4)
         val commands = header.getInt(16)
-        require(commands in 1..65535) { "Mach-O 加载命令非法" }
+        require(commands in 0..65535) { "Mach-O 加载命令非法" }
         var offset = 32
         var encrypted = false
         repeat(commands) {

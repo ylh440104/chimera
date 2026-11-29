@@ -55,11 +55,24 @@ class AppLibraryTest {
                 zip.closeEntry()
             }
             entry("Payload/Sample.app/Info.plist", plist(id, version, binary))
-            if (!missingExe) entry("Payload/Sample.app/Sample", byteArrayOf(0xcf.toByte(), 0xfa.toByte(), 0xed.toByte(), 0xfe.toByte()) + ByteArray(28))
+            if (!missingExe) entry("Payload/Sample.app/Sample", macho())
             entry("Payload/Sample.app/version.txt", version.toByteArray())
             if (traversal) entry("../escape.txt", byteArrayOf(1))
         }
         return buffer.toByteArray()
+    }
+
+    private fun macho(): ByteArray {
+        val header = java.nio.ByteBuffer.allocate(32).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.putInt(0xfeedfacf.toInt())
+        header.putInt(0x0100000c)
+        header.putInt(0)
+        header.putInt(2)
+        header.putInt(0)
+        header.putInt(0)
+        header.putInt(0)
+        header.putInt(0)
+        return header.array()
     }
 
     private fun save(app: InstalledApp, path: String, value: String) = File(app.sandbox, path).apply {
