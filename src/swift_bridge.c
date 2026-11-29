@@ -10,8 +10,8 @@ static const char *g_swift_libraries[] = {
     "libc++_shared.so",
     "libswiftCore.so",
     "libswiftAndroid.so",
-    "libswiftDispatch.so",
     "libdispatch.so",
+    "libswiftDispatch.so",
     "libswift_Concurrency.so",
     "libswift_StringProcessing.so",
     "libswift_RegexParser.so",
@@ -27,9 +27,13 @@ static void swift_open(void)
 {
     if (g_swift_state) return;
     g_swift_state = 1;
+    chm_session *session = chm_foundation_session();
     for (int i = 0; g_swift_libraries[i]; i++) {
+        dlerror();
         void *handle = dlopen(g_swift_libraries[i], RTLD_NOW | RTLD_GLOBAL);
         if (handle && !strcmp(g_swift_libraries[i], "libswiftCore.so")) g_swift_handle = handle;
+        if (session) chm_session_log(session, "swift: load %s %s", g_swift_libraries[i],
+                                     handle ? "ok" : dlerror());
     }
 }
 

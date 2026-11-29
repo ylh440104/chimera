@@ -2588,6 +2588,11 @@ int chm_foundation_isa_is(void *obj, const char *cls_name)
     return fo_isa_is(obj, cls_name);
 }
 
+chm_session *chm_foundation_session(void)
+{
+    return g_session;
+}
+
 void *chm_foundation_alloc_obj(const char *cls_name, size_t min)
 {
     return fo_alloc(cls_name, min);
