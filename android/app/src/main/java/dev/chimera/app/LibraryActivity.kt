@@ -187,6 +187,9 @@ class LibraryActivity : AppCompatActivity() {
                 addView(text(app.name, 17f, ink).apply { setTypeface(typeface, Typeface.BOLD); maxLines = 2 })
                 addView(text(if (app.version.isEmpty()) "已安装" else "版本 ${app.version}", 12f, secondary).apply { setPadding(0, dp(4), 0, 0) })
                 addView(text(app.identifier, 11f, secondary).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                if (app.requirement.isNotEmpty()) {
+                    addView(text(app.requirement, 11f, secondary).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                }
             }
             row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(Button(this).apply {

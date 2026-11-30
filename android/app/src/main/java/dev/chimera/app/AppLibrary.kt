@@ -13,7 +13,7 @@ import java.util.zip.ZipFile
 
 internal data class InstalledApp(val key: String, val identifier: String, val name: String, val version: String,
                                  val directory: File, val bundle: File, val executable: File, val icon: File?,
-                                 val sandbox: File, val importedAt: Long)
+                                 val sandbox: File, val importedAt: Long, val requirement: String = "")
 internal data class LibrarySnapshot(val apps: List<InstalledApp>, val problems: List<String>)
 internal class AppLease(private val file: RandomAccessFile, private val lock: FileLock) : AutoCloseable {
     override fun close() { try { lock.release() } finally { file.close() } }
@@ -50,7 +50,7 @@ internal class AppLibrary(private val files: File, private val cache: File) {
         require(exe.isFile && File(bundle, "Info.plist").isFile) { "应用文件缺失，请重新导入；数据仍保留" }
         val icon = json.optString("icon").takeIf { it.isNotEmpty() }?.let { child(bundle, it).takeIf(File::isFile) }
         return InstalledApp(key, json.getString("identifier"), json.getString("name"), json.optString("version"),
-            directory, bundle, exe, icon, File(data, key), json.getLong("importedAt"))
+            directory, bundle, exe, icon, File(data, key), json.getLong("importedAt"), json.optString("requirement"))
     }
 
     fun acquire(key: String): AppLease {
@@ -132,6 +132,28 @@ internal class AppLibrary(private val files: File, private val cache: File) {
         }
     }
 
+    private fun runtimeRequirement(bundle: File, executable: File): String {
+        val frameworks = File(bundle, "Frameworks")
+        if (File(frameworks, "Flutter.framework").isDirectory) return "需要 Flutter/Dart 运行时，当前版本无法运行"
+        val metalShaders = bundle.walkTopDown().any { it.isFile && it.name.endsWith(".metallib") }
+        val linksMetal = try {
+            executable.inputStream().use { stream ->
+                val buffer = ByteArray(1024 * 1024)
+                var total = 0
+                while (total < buffer.size) {
+                    val n = stream.read(buffer, total, buffer.size - total)
+                    if (n <= 0) break
+                    total += n
+                }
+                String(buffer, 0, total, Charsets.ISO_8859_1).contains("Metal.framework/Metal")
+            }
+        } catch (e: Exception) {
+            false
+        }
+        if (metalShaders || linksMetal) return "需要 Metal 渲染，当前版本无法运行"
+        return ""
+    }
+
     private fun commit(staging: File, replace: Boolean, active: () -> Boolean): InstalledApp {
         val bundles = File(staging, "Payload").listFiles().orEmpty().filter { it.isDirectory && it.name.endsWith(".app") }
         require(bundles.size == 1) { "IPA 必须包含一个主应用 Payload/*.app" }
@@ -159,10 +181,11 @@ internal class AppLibrary(private val files: File, private val cache: File) {
             val destination = File(container, generation)
             require(File(destination, bundle.relativeTo(staging).path + "/" + metadata.executable).absolutePath.toByteArray().size < 512) { "应用路径过长" }
             val icon = findIcon(bundle, metadata.icons)?.relativeTo(bundle)?.invariantSeparatorsPath ?: ""
+            val requirement = runtimeRequirement(bundle, executable)
             val json = JSONObject().put("schema", 1).put("identifier", metadata.identifier)
                 .put("name", metadata.name).put("version", metadata.version).put("generation", generation)
                 .put("bundle", bundle.relativeTo(staging).invariantSeparatorsPath).put("executable", metadata.executable)
-                .put("icon", icon).put("importedAt", System.currentTimeMillis())
+                .put("icon", icon).put("importedAt", System.currentTimeMillis()).put("requirement", requirement)
             directory(File(data, key))
             File(data, "$key.bundle-id").writeText(metadata.identifier)
             check(staging.renameTo(destination)) { "无法保存应用文件" }
