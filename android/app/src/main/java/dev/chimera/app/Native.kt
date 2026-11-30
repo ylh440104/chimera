@@ -31,6 +31,7 @@ class Native {
         @JvmStatic
         external fun surface(surface: android.view.Surface?, width: Int, height: Int)
 
+        @JvmStatic
         external fun paint(target: FramePainter, width: Int, height: Int): Int
 
         @JvmStatic

@@ -142,6 +142,22 @@ jobs:
             android/app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
 
+      - name: verify jni entry points
+        run: |
+          set -e
+          so="$RUNNER_TEMP/libchimera.so"
+          unzip -p android/app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libchimera.so > "$so"
+          nm="$ANDROID_HOME/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          "$nm" -D --defined-only "$so" | awk '{print $3}' | sort > "$RUNNER_TEMP/native-symbols.txt"
+          missing=0
+          for name in load run report pump ready tick transferProgress paint surface tap pan focusedField fieldText fieldOptions editText nextRequest completeRequest release; do
+            if ! grep -qx "Java_dev_chimera_app_Native_$name" "$RUNNER_TEMP/native-symbols.txt"; then
+              echo "missing JNI entry: Java_dev_chimera_app_Native_$name"
+              missing=1
+            fi
+          done
+          test "$missing" -eq 0
+
       - name: verify fixed certificate
         env:
           EXPECTED_CERTIFICATE: ${{ secrets.CHIMERA_SIGNING_SHA256 }}
