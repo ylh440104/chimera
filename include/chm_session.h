@@ -8,7 +8,7 @@
 #include <stdatomic.h>
 #include <sys/stat.h>
 
-#define CHM_MAX_IMAGES 32
+#define CHM_MAX_IMAGES 96
 #define CHM_MAX_EXPORTS 16384
 #define CHM_MAX_MISSING 2048
 #define CHM_MAX_CLASSES 2048

@@ -207,6 +207,17 @@ class MainActivity : AppCompatActivity() {
         return current.width == size.width && current.height == size.height
     }
 
+    private fun readinessReason(report: String): String {
+        report.lineSequence().firstOrNull { it.startsWith("open main failed:") }?.let {
+            return it.removePrefix("open main failed:").trim()
+        }
+        report.lineSequence().firstOrNull { it.startsWith("bound[0]:") }?.let { line ->
+            val missing = Regex("missing=(\d+)").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            if (missing > 0) return "缺少 $missing 个原生符号"
+        }
+        return "应用依赖的系统框架尚未实现"
+    }
+
     private fun showFailure(epoch: Long, message: String) {
         runOnUiThread {
             if (!closed && epoch == serviceEpoch) screen.showStatus("$message\n可从右上角导出日志")
@@ -232,9 +243,13 @@ class MainActivity : AppCompatActivity() {
                     sessionLog.identify(app.name, app.version, app.identifier)
                     val size = requireNotNull(viewport)
                     log("打开 ${app.name} ${app.version}，画面 ${size.width} × ${size.height}")
-                    sessionLog.updateReport(Native.load(app.executable.absolutePath, app.sandbox.absolutePath, size.width, size.height))
+                    val report = Native.load(app.executable.absolutePath, app.sandbox.absolutePath, size.width, size.height)
+                    sessionLog.updateReport(report)
                     loaded = Native.ready()
-                    if (!loaded) log("此应用尚不能运行，安装文件及数据已保留")
+                    if (!loaded) {
+                        failureReason = readinessReason(report)
+                        log("此应用尚不能运行：$failureReason，安装文件及数据已保留")
+                    }
                 }
             } catch (e: Exception) {
                 log("打开失败：${e.message}")
@@ -245,7 +260,7 @@ class MainActivity : AppCompatActivity() {
                         ready = value
                         busy = false
                         updateGuestInput()
-                        if (value) runLoaded() else showFailure(epoch, "应用未能启动")
+                        if (value) runLoaded() else showFailure(epoch, "应用未能启动：$failureReason")
                     }
                 }
             }

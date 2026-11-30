@@ -7,8 +7,9 @@
 #include <stdio.h>
 
 #define CHM_MAX_SEGS 32
-#define CHM_MAX_DYLIBS 32
+#define CHM_MAX_DYLIBS 96
 #define CHM_MAX_NAME 1024
+#define CHM_MAX_DYLIB_NAME 256
 
 #define CHM_MH_MAGIC_64 0xfeedfacfu
 #define CHM_CPU_ARM64 0x0100000cu
@@ -241,7 +242,7 @@ typedef struct {
 } chm_symbol;
 
 typedef struct {
-    char name[CHM_MAX_NAME];
+    char name[CHM_MAX_DYLIB_NAME];
     uint32_t ordinal;
 } chm_dylib;
 
