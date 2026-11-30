@@ -83,6 +83,7 @@ class MainActivity : AppCompatActivity() {
 
     private var lease: AppLease? = null
     private lateinit var appKey: String
+    private var failureReason: String = "应用依赖的系统框架尚未实现"
     private val library by lazy { AppLibrary(filesDir, cacheDir) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -212,7 +213,7 @@ class MainActivity : AppCompatActivity() {
             return it.removePrefix("open main failed:").trim()
         }
         report.lineSequence().firstOrNull { it.startsWith("bound[0]:") }?.let { line ->
-            val missing = Regex("missing=(\d+)").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val missing = Regex("missing=([0-9]+)").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 0
             if (missing > 0) return "缺少 $missing 个原生符号"
         }
         return "应用依赖的系统框架尚未实现"
