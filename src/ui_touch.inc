@@ -106,11 +106,18 @@ static void *event_touches_for_view(void *self, const char *sel, void *view)
     return set;
 }
 
+static void *ui_touch_call0(void *self, const char *sel)
+{
+    void *imp = chm_objc_find_imp(self, sel);
+    if (!imp) return NULL;
+    return ((void *(*)(void *, const char *))imp)(self, sel);
+}
+
 static void ui_touch_forward(void *self, const char *sel, void *set, void *event)
 {
-    void *next = chm_objc_send0(self, "nextResponder");
+    void *next = ui_touch_call0(self, "nextResponder");
     void *imp;
-    if (!next) next = chm_objc_send0(self, "superview");
+    if (!next) next = ui_touch_call0(self, "superview");
     if (!next) return;
     imp = chm_objc_find_imp(next, sel);
     if (!imp) {
