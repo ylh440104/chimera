@@ -7,7 +7,7 @@ typedef struct {
 } ui_hit;
 
 static ui_hit pressed;
-static double press_x, press_y;
+static double press_x, press_y, last_x, last_y;
 static int press_cancelled;
 
 static int inside_view(const ui_view *v, double x, double y)
@@ -341,6 +341,7 @@ static int pointer_body(void *context)
     pointer_args *p = context;
     if (p->phase == 3) {
         ui_view *v = pressed.kind == 5 ? pressed.view : NULL;
+        ui_touch_dispatch(pressed.view, "touchesCancelled:withEvent:", last_x, last_y, last_x, last_y, 4);
         input_reset();
         return send_control_events(v, 1u << 8);
     }
@@ -354,15 +355,22 @@ static int pointer_body(void *context)
     ui_hit hit = hit_at(p->x, p->y);
     if (p->phase == 0) {
         input_reset(); pressed = hit; press_x = p->x; press_y = p->y;
+        last_x = p->x; last_y = p->y;
+        ui_touch_dispatch(hit.view, "touchesBegan:withEvent:", p->x, p->y, p->x, p->y, 0);
         if (hit.kind == 5) { hit.view->highlighted = 1; send_control_events(hit.view, 1); }
         return hit.view != NULL;
     }
     if (p->phase != 1 && p->phase != 2) return 0;
     if (hypot(p->x - press_x, p->y - press_y) > 12) press_cancelled = 1;
     if (pressed.kind == 5) pressed.view->highlighted = !press_cancelled && same_hit(hit, pressed);
-    if (p->phase == 1) return 0;
+    if (p->phase == 1) {
+        ui_touch_dispatch(pressed.view, "touchesMoved:withEvent:", p->x, p->y, last_x, last_y, 1);
+        last_x = p->x; last_y = p->y;
+        return 0;
+    }
     ui_hit down = pressed;
     int accept = !press_cancelled && same_hit(down, hit);
+    ui_touch_dispatch(down.view, "touchesEnded:withEvent:", p->x, p->y, last_x, last_y, 3);
     int cancelled = press_cancelled;
     input_reset();
     if (!accept) return down.kind == 5 ? send_control_events(down.view, 1u << (cancelled ? 8 : 7)) : 0;
@@ -459,6 +467,8 @@ static int pan_body(void *context)
         return 0;
     }
     if (!pan_anchor || (p->phase != 1 && p->phase != 2)) return 0;
+    ui_touch_dispatch(pan_anchor, "touchesMoved:withEvent:", p->x, p->y, last_x, last_y, 1);
+    last_x = p->x; last_y = p->y;
     if (!pan_visible(pan_target ? pan_target : pan_anchor)) return pan_finish();
     double dx = pan_last.x - p->x, dy = pan_last.y - p->y;
     pan_last = (ui_point){p->x, p->y};

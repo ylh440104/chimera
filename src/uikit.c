@@ -1511,6 +1511,7 @@ int chm_ui_view_count(void)
 
 #include "ui_choices.inc"
 #include "ui_widgets.inc"
+#include "ui_touch.inc"
 #include "ui_dialog.inc"
 #include "ui_input.inc"
 #include "ui_display_link.inc"
@@ -1521,6 +1522,18 @@ static const struct {
 } g_ui_methods[] = {
 #include "ui_widget_methods.inc"
 #include "ui_input_methods.inc"
+    { "touchesBegan:withEvent:", (void *)touch_began },
+    { "touchesMoved:withEvent:", (void *)touch_moved },
+    { "touchesEnded:withEvent:", (void *)touch_ended },
+    { "touchesCancelled:withEvent:", (void *)touch_cancelled },
+    { "locationInView:", (void *)touch_location },
+    { "previousLocationInView:", (void *)touch_previous_location },
+    { "view", (void *)touch_view },
+    { "timestamp", (void *)touch_timestamp },
+    { "phase", (void *)touch_phase },
+    { "tapCount", (void *)touch_tap_count },
+    { "allTouches", (void *)event_all_touches },
+    { "touchesForView:", (void *)event_touches_for_view },
 #include "ui_dialog_methods.inc"
     { "initWithRootViewController:", (void *)nav_init_root },
     { "viewControllers", (void *)container_children },

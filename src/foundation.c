@@ -147,6 +147,8 @@ static const struct {
     { "NSDictionary", "NSObject", 32 },
     { "NSMutableDictionary", "NSDictionary", 32 },
     { "NSSet", "NSObject", 32 },
+    { "UITouch", "NSObject", 64 },
+    { "UIEvent", "NSObject", 32 },
     { "NSMutableSet", "NSSet", 32 },
     { "NSNumber", "NSObject", 32 },
     { "NSData", "NSObject", 32 },
