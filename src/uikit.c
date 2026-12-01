@@ -1709,7 +1709,19 @@ void chm_ui_init(chm_session *s)
     static const chm_host_method cell_image = {"UITableViewCell", "imageView", "@@:", cell_part, 0};
     chm_objc_register_host(s, &cell_image, 1);
     chm_objc_register_host(s, extra_methods, sizeof(extra_methods) / sizeof(*extra_methods));
+    static const chm_host_method ui_touch_classes[] = {
+    {"UITouch", "locationInView:", "{CGPoint=dd}@:@", (void *)touch_location, 0},
+    {"UITouch", "previousLocationInView:", "{CGPoint=dd}@:@", (void *)touch_previous_location, 0},
+    {"UITouch", "view", "@@:", (void *)touch_view, 0},
+    {"UITouch", "timestamp", "d@:", (void *)touch_timestamp, 0},
+    {"UITouch", "phase", "q@:", (void *)touch_phase, 0},
+    {"UITouch", "tapCount", "Q@:", (void *)touch_tap_count, 0},
+    {"UIEvent", "allTouches", "@@:", (void *)event_all_touches, 0},
+    {"UIEvent", "touchesForView:", "@@:@", (void *)event_touches_for_view, 0},
+    {"UIEvent", "timestamp", "d@:", (void *)event_timestamp, 0}
+};
     chm_objc_register_host(s, gles_methods, sizeof(gles_methods) / sizeof(*gles_methods));
+    chm_objc_register_host(s, ui_touch_classes, sizeof(ui_touch_classes) / sizeof(*ui_touch_classes));
     chm_scene_application_role = chm_foundation_string(CHM_APPLICATION_ROLE);
     for (i = 0; g_ui_methods[i].sel; i++) {
         chm_method_reg m;
