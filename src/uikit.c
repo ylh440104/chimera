@@ -1522,11 +1522,7 @@ static const struct {
 } g_ui_methods[] = {
 #include "ui_widget_methods.inc"
 #include "ui_input_methods.inc"
-    { "touchesBegan:withEvent:", (void *)touch_began },
-    { "touchesMoved:withEvent:", (void *)touch_moved },
-    { "touchesEnded:withEvent:", (void *)touch_ended },
-    { "touchesCancelled:withEvent:", (void *)touch_cancelled },
-#include "ui_dialog_methods.inc"
+    #include "ui_dialog_methods.inc"
     { "initWithRootViewController:", (void *)nav_init_root },
     { "viewControllers", (void *)container_children },
     { "childViewControllers", (void *)container_children },

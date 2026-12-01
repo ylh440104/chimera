@@ -106,53 +106,14 @@ static void *event_touches_for_view(void *self, const char *sel, void *view)
     return set;
 }
 
-static void *ui_touch_call0(void *self, const char *sel)
-{
-    void *imp = chm_objc_find_imp(self, sel);
-    if (!imp) return NULL;
-    return ((void *(*)(void *, const char *))imp)(self, sel);
-}
-
-static void ui_touch_forward(void *self, const char *sel, void *set, void *event)
-{
-    void *next = ui_touch_call0(self, "nextResponder");
-    void *imp;
-    if (!next) next = ui_touch_call0(self, "superview");
-    if (!next) return;
-    imp = chm_objc_find_imp(next, sel);
-    if (!imp) {
-        ui_touch_forward(next, sel, set, event);
-        return;
-    }
-    ((void (*)(void *, const char *, void *, void *))imp)(next, sel, set, event);
-}
-
-static void touch_began(void *self, const char *sel, void *set, void *event)
-{
-    ui_touch_forward(self, sel, set, event);
-}
-
-static void touch_moved(void *self, const char *sel, void *set, void *event)
-{
-    ui_touch_forward(self, sel, set, event);
-}
-
-static void touch_ended(void *self, const char *sel, void *set, void *event)
-{
-    ui_touch_forward(self, sel, set, event);
-}
-
-static void touch_cancelled(void *self, const char *sel, void *set, void *event)
-{
-    ui_touch_forward(self, sel, set, event);
-}
-
 static void ui_touch_dispatch(ui_view *v, const char *sel, double x, double y, double px, double py, long phase)
 {
     ui_touch_object *t;
     ui_event_object *e;
     void *array, *set, *imp;
     if (!v || !v->object || !sel) return;
+    imp = chm_objc_find_imp(v->object, sel);
+    if (!imp) return;
     t = ui_touch_new(x, y, px, py, v->object, phase);
     if (!t) return;
     array = chm_objc_send0(chm_objc_get_class("NSMutableArray"), "array");
@@ -160,10 +121,5 @@ static void ui_touch_dispatch(ui_view *v, const char *sel, double x, double y, d
     set = array ? chm_objc_send1(chm_objc_get_class("NSSet"), "setWithArray:", array) : NULL;
     e = ui_event_new(set);
     if (!e) return;
-    imp = chm_objc_find_imp(v->object, sel);
-    if (imp) {
-        ((void (*)(void *, const char *, void *, void *))imp)(v->object, sel, set, e);
-        return;
-    }
-    ui_touch_forward(v->object, sel, set, e);
+    ((void (*)(void *, const char *, void *, void *))imp)(v->object, sel, set, e);
 }
