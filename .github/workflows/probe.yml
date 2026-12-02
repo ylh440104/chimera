@@ -123,3 +123,20 @@ jobs:
           path: probe-${{ matrix.os }}.log
           if-no-files-found: warn
           retention-days: 5
+  metal-air:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: install spirv-tools
+        run: sudo apt-get update && sudo apt-get install -y spirv-tools
+      - name: clone metal2vulkan
+        run: git clone --depth 1 https://github.com/steelbrain/metal2vulkan.git metal2vulkan
+      - name: build cli
+        run: cargo build --release --features cli -p metal2vulkan --manifest-path metal2vulkan/Cargo.toml
+      - name: air to spirv check
+        run: sh tools/metal_air_check.sh metal2vulkan air-verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metal-air-spirv
+          path: air-verify
