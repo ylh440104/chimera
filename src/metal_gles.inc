@@ -95,6 +95,7 @@ typedef void (*mg_fn_get_program_info_log)(mg_uint, mg_int, mg_int *, char *);
 typedef void (*mg_fn_use_program)(mg_uint);
 typedef mg_int (*mg_fn_get_attrib_location)(mg_uint, const char *);
 typedef void (*mg_fn_pixel_storei)(mg_uint, mg_int);
+typedef void (*mg_fn_framebuffer_renderbuffer)(mg_uint, mg_uint, mg_uint, mg_uint);
 typedef void (*mg_fn_delete_buffers)(mg_int, const mg_uint *);
 typedef void (*mg_fn_delete_textures)(mg_int, const mg_uint *);
 typedef void (*mg_fn_delete_program)(mg_uint);
@@ -141,6 +142,7 @@ typedef struct {
     mg_fn_get_attrib_location get_attrib_location;
     mg_fn_pixel_storei pixel_storei;
     mg_fn_active_texture active_texture;
+    mg_fn_framebuffer_renderbuffer framebuffer_renderbuffer;
     mg_fn_delete_buffers delete_buffers;
     mg_fn_delete_textures delete_textures;
     mg_fn_delete_program delete_program;
@@ -204,6 +206,7 @@ static int mg_gl_load(void)
     mg.get_attrib_location = (mg_fn_get_attrib_location)mg_symbol("glGetAttribLocation");
     mg.pixel_storei = (mg_fn_pixel_storei)mg_symbol("glPixelStorei");
     mg.active_texture = (mg_fn_active_texture)mg_symbol("glActiveTexture");
+    mg.framebuffer_renderbuffer = (mg_fn_framebuffer_renderbuffer)mg_symbol("glFramebufferRenderbuffer");
     mg.delete_buffers = (mg_fn_delete_buffers)mg_symbol("glDeleteBuffers");
     mg.delete_textures = (mg_fn_delete_textures)mg_symbol("glDeleteTextures");
     mg.delete_program = (mg_fn_delete_program)mg_symbol("glDeleteProgram");

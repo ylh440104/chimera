@@ -248,6 +248,10 @@ int chm_ui_pointer(int phase, double x, double y);
 void *chm_metal_default_device(void);
 void *chm_metal_copy_devices(void);
 void chm_metal_reset(void);
+int chm_metal_in_use(void);
+int chm_metal_drawable_ensure(int width, int height);
+void chm_metal_drawable_bind(void);
+int chm_metal_drawable_ready(void);
 
 int chm_ui_pan(int phase, double x, double y);
 int chm_ui_scroll(double x, double y, double delta);

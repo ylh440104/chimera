@@ -210,6 +210,13 @@ JNIEXPORT void JNICALL Java_dev_chimera_app_Native_surface(JNIEnv *env, jclass c
     chm_gles_set_surface(surface, width, height);
 }
 
+JNIEXPORT jboolean JNICALL Java_dev_chimera_app_Native_metalActive(JNIEnv *env, jclass cls)
+{
+    (void)env;
+    (void)cls;
+    return chm_metal_in_use();
+}
+
 JNIEXPORT jint JNICALL Java_dev_chimera_app_Native_paint(JNIEnv *env, jclass cls,
                                                         jobject target, jint width, jint height)
 {

@@ -124,11 +124,16 @@ static signed char eagl_set_current(void *cls, const char *sel, void *context)
     return 1;
 }
 
-static void *eagl_renderbuffer(void *self, const char *sel)
+static void *eagl_renderbuffer(void *self, const char *sel, unsigned long target, void *drawable)
 {
     (void)self;
     (void)sel;
-    return NULL;
+    (void)target;
+    (void)drawable;
+    if (!gles.width || !gles.height) return NULL;
+    if (!chm_metal_drawable_ensure(gles.width, gles.height)) return NULL;
+    chm_metal_drawable_bind();
+    return (void *)self;
 }
 
 static signed char eagl_present(void *self, const char *sel, void *renderbuffer)

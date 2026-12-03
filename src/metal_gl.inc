@@ -6,6 +6,8 @@ typedef struct metal_resource {
     int width, height;
     size_t length;
     unsigned char *bytes;
+    void *first;
+    void *second;
     struct metal_resource *next;
 } metal_resource;
 
@@ -73,6 +75,15 @@ static void *metal_devices_all(void)
     void *list = chm_objc_send0(chm_objc_get_class("NSMutableArray"), "array");
     if (device && list) chm_objc_send1(list, "addObject:", device);
     return list;
+}
+
+static void metal_descriptor_stage(void *self, const char *sel, void *texture)
+{
+    (void)self;
+    (void)sel;
+    metal_resource *entry = texture ? metal_resource_for(texture, METAL_DESCRIPTOR) : NULL;
+    if (!entry) return;
+    if (g_sess) chm_session_log(g_sess, "metal: descriptor stage texture %dx%d", entry->width, entry->height);
 }
 
 static void *metal_queue_new(void *self, const char *sel, unsigned long count)
@@ -352,6 +363,83 @@ static void metal_encoder_draw(void *self, const char *sel, unsigned long type, 
     mg.draw_arrays(mode, (mg_int)start, (mg_int)count);
 }
 
+typedef struct metal_drawable {
+    unsigned int framebuffer;
+    unsigned int renderbuffer;
+    int width, height;
+} metal_drawable;
+
+static metal_drawable g_metal_drawable;
+
+int chm_metal_drawable_ready(void)
+{
+    return g_metal_drawable.renderbuffer != 0;
+}
+
+int chm_metal_drawable_ensure(int width, int height)
+{
+    if (!mg_gl_load()) return 0;
+    if (width <= 0 || height <= 0) return 0;
+    if (g_metal_drawable.renderbuffer && g_metal_drawable.width == width && g_metal_drawable.height == height)
+        return 1;
+    if (g_metal_drawable.renderbuffer) {
+        mg.delete_renderbuffers(1, &g_metal_drawable.renderbuffer);
+        g_metal_drawable.renderbuffer = 0;
+    }
+    mg_uint renderbuffer = 0;
+    mg.gen_renderbuffers(1, &renderbuffer);
+    if (!renderbuffer) return 0;
+    mg.bind_renderbuffer(MG_RENDERBUFFER, renderbuffer);
+    mg.renderbuffer_storage(MG_RENDERBUFFER, MG_RGBA8, width, height);
+    g_metal_drawable.renderbuffer = renderbuffer;
+    g_metal_drawable.width = width;
+    g_metal_drawable.height = height;
+    mg.bind_framebuffer(MG_FRAMEBUFFER, 0);
+    return 1;
+}
+
+void chm_metal_drawable_bind(void)
+{
+    if (!g_metal_drawable.renderbuffer) return;
+    mg.bind_framebuffer(MG_FRAMEBUFFER, 0);
+    mg.viewport(0, 0, g_metal_drawable.width, g_metal_drawable.height);
+}
+
+static void metal_descriptor_noop(void *self, const char *sel)
+{
+    (void)self;
+    (void)sel;
+}
+
+static void *metal_pass_descriptor_new(void *cls, const char *sel)
+{
+    (void)cls;
+    (void)sel;
+    void *object = chm_foundation_alloc_obj("MTLRenderPassDescriptor", 0);
+    if (!object) return NULL;
+    metal_resource *entry = metal_resource_make(object, METAL_DESCRIPTOR);
+    if (!entry) return NULL;
+    entry->width = g_metal_drawable.width ? g_metal_drawable.width : g_vw;
+    entry->height = g_metal_drawable.height ? g_metal_drawable.height : g_vh;
+    return object;
+}
+
+static void metal_pass_color_texture(void *self, const char *sel, void *texture)
+{
+    (void)self;
+    (void)sel;
+    metal_resource *entry = texture ? metal_resource_for(texture, METAL_TEXTURE) : NULL;
+    if (!entry) return;
+    if (g_sess) chm_session_log(g_sess, "metal: pass target %dx%d", entry->width, entry->height);
+}
+
+static void metal_pass_clear_color(void *self, const char *sel, double r, double g, double b, double a)
+{
+    (void)self;
+    (void)sel;
+    mg.clear_color((mg_float)r, (mg_float)g, (mg_float)b, (mg_float)a);
+}
+
 void *chm_metal_default_device(void)
 {
     return metal_device_default();
@@ -360,6 +448,11 @@ void *chm_metal_default_device(void)
 void *chm_metal_copy_devices(void)
 {
     return metal_devices_all();
+}
+
+int chm_metal_in_use(void)
+{
+    return mg.ready;
 }
 
 void chm_metal_reset(void)

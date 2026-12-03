@@ -1725,6 +1725,21 @@ void chm_ui_init(chm_session *s)
     {"MTLRenderCommandEncoder", "drawPrimitives:vertexStart:vertexCount:", "v@:QQQ", (void *)metal_encoder_draw, 0},
     {"MTLRenderCommandEncoder", "drawPrimitives:vertexStart:vertexCount:instanceCount:", "v@:QQQQ", (void *)metal_encoder_draw, 0},
     {"MTLRenderCommandEncoder", "endEncoding", "v@:", (void *)metal_encoder_end, 0},
+    {"MTLRenderPipelineColorAttachmentDescriptor", "setPixelFormat:", "v@:Q", (void *)metal_descriptor_noop, 0},
+    {"MTLRenderPipelineColorAttachmentDescriptor", "setBlendingEnabled:", "v@:c", (void *)metal_descriptor_noop, 0},
+    {"MTLRenderPipelineDescriptor", "setVertexFunction:", "v@:@", (void *)metal_descriptor_stage, 0},
+    {"MTLRenderPipelineDescriptor", "setFragmentFunction:", "v@:@", (void *)metal_descriptor_stage, 0},
+    {"MTLRenderPipelineDescriptor", "setVertexDescriptor:", "v@:@", (void *)metal_descriptor_noop, 0},
+    {"MTLRenderPipelineDescriptor", "setDepthAttachmentPixelFormat:", "v@:Q", (void *)metal_descriptor_noop, 0},
+    {"MTLRenderPipelineDescriptor", "setStencilAttachmentPixelFormat:", "v@:Q", (void *)metal_descriptor_noop, 0},
+    {"MTLRenderPipelineDescriptor", "setRasterSampleCount:", "v@:Q", (void *)metal_descriptor_noop, 0},
+    {"MTLRenderPipelineDescriptor", "setSampleCount:", "v@:Q", (void *)metal_descriptor_noop, 0},
+    {"MTLRenderPipelineDescriptor", "setLabel:", "v@:@", (void *)metal_descriptor_noop, 0},
+    {"MTLRenderPassDescriptor", "renderPassDescriptor", "@@:", (void *)metal_pass_descriptor_new, 1},
+    {"MTLRenderPassColorAttachmentDescriptor", "setTexture:", "v@:@", (void *)metal_pass_color_texture, 0},
+    {"MTLRenderPassColorAttachmentDescriptor", "setLoadAction:", "v@:Q", (void *)metal_descriptor_noop, 0},
+    {"MTLRenderPassColorAttachmentDescriptor", "setStoreAction:", "v@:Q", (void *)metal_descriptor_noop, 0},
+    {"MTLRenderPassColorAttachmentDescriptor", "setClearColor:", "v@:{MTLClearColor=dddd}", (void *)metal_pass_clear_color, 0}
 };
 static const chm_host_method ui_touch_classes[] = {
     {"UITouch", "locationInView:", "{CGPoint=dd}@:@", (void *)touch_location, 0},
@@ -1740,6 +1755,7 @@ static const chm_host_method ui_touch_classes[] = {
     chm_objc_register_host(s, gles_methods, sizeof(gles_methods) / sizeof(*gles_methods));
     chm_objc_register_host(s, ui_touch_classes, sizeof(ui_touch_classes) / sizeof(*ui_touch_classes));
     chm_objc_register_host(s, metal_methods, sizeof(metal_methods) / sizeof(*metal_methods));
+    chm_metal_drawable_ensure(g_vw, g_vh);
     chm_scene_application_role = chm_foundation_string(CHM_APPLICATION_ROLE);
     for (i = 0; g_ui_methods[i].sel; i++) {
         chm_method_reg m;
