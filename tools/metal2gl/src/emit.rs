@@ -505,10 +505,30 @@ impl<'a> Emitter<'a> {
                     format!("int({})", arg)
                 } else if ty == "bool" {
                     format!("({} != 0)", arg)
-                } else if name.contains("air") || name.starts_with('f') {
-                    format!("{}({})", ty, arg)
                 } else {
-                    format!("{}({})", ty, arg)
+                    let fields = match self.m.types().get(ity) {
+                        Some(Type::Struct { fields, .. }) => Some(fields.to_vec()),
+                        _ => None,
+                    };
+                    match fields {
+                        Some(fs) if fs.len() > 1 => {
+                            let arg_ty = match call.args.first() {
+                        Some(Value::Inst(i)) => self.types_of.get(&i.raw()).copied(),
+                        Some(Value::Arg(a)) => self.arg_types.get(a.raw() as usize).copied(),
+                        _ => None,
+                    };
+                    let head = match arg_ty {
+                        Some(t) if Some(t) == fs.first().copied() => arg.clone(),
+                        _ => self.zero_value(fs[0]),
+                    };
+                    let mut parts = vec![head];
+                    for f in fs.iter().skip(1) {
+                        parts.push(self.zero_value(*f));
+                    }
+                    format!("M{}({})", ity.raw(), parts.join(", "))
+                        }
+                        _ => format!("{}({})", ty, arg),
+                    }
                 };
                 let _ = writeln!(out, "        {} {} = {};", ty, dst, expr);
             }
@@ -560,6 +580,9 @@ impl<'a> Emitter<'a> {
 }
 
 fn air_from_op(tag: &str, coord: &str, args: &[String]) -> Option<String> {
+    if coord.is_empty() {
+        return None;
+    }
     let dim3 = tag.contains("array: true");
     if tag.contains("Sample") {
         if dim3 {
