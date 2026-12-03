@@ -140,3 +140,75 @@ jobs:
         with:
           name: metal-air-spirv
           path: air-verify
+  metal2gl-corpus:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: write shader corpus
+        run: |
+          mkdir -p corpus
+          cat > corpus/textured.metal <<'METAL'
+#include <metal_stdlib>
+using namespace metal;
+
+struct VIn {
+    float3 position [[attribute(0)]];
+    float2 uv       [[attribute(1)]];
+};
+
+struct VOut {
+    float4 position [[position]];
+    float2 uv;
+};
+
+vertex VOut vs_main(VIn in [[stage_in]]) {
+    VOut out;
+    out.position = float4(in.position, 1.0);
+    out.uv = in.uv;
+    return out;
+}
+
+fragment float4 fs_main(VOut in [[stage_in]],
+                        texture2d<float> color [[texture(0)]],
+                        sampler samp [[sampler(0)]]) {
+    float4 texel = color.sample(samp, in.uv);
+    return float4(texel.rgb, 1.0);
+}
+METAL
+          cat > corpus/compute.metal <<'METAL'
+#include <metal_stdlib>
+using namespace metal;
+
+kernel void cs_main(device float4 *out [[buffer(0)]],
+                    uint gid [[thread_position_in_grid]]) {
+    out[gid] = float4(float(gid), 1.0, 2.0, 3.0);
+}
+METAL
+      - name: compile with Apple metal
+        run: |
+          set -x
+          xcrun -sdk iphoneos metal -c corpus/textured.metal -o corpus/textured.air
+          xcrun -sdk iphoneos metallib corpus/textured.air -o corpus/textured.metallib
+          xcrun -sdk iphoneos metal -c corpus/compute.metal -o corpus/compute.air
+          xcrun -sdk iphoneos metallib corpus/compute.air -o corpus/compute.metallib
+          ls -l corpus
+      - name: build metal2gl
+        run: |
+          rustup target add aarch64-apple-darwin 2>/dev/null || true
+          cd tools/metal2gl
+          if [ ! -d vendor/metal2vulkan ]; then
+            git clone --depth 1 https://github.com/steelbrain/metal2vulkan.git vendor/metal2vulkan
+          fi
+          cargo build --release
+      - name: translate
+        run: |
+          cd tools/metal2gl
+          for f in ../../corpus/*.metallib; do
+            echo "=== $f"
+            ./target/release/metal2gl "$f" || true
+          done > ../../corpus/translate.log 2>&1
+          cat ../../corpus/translate.log | head -80
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metal2gl-corpus
+          path: corpus
