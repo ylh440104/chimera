@@ -20,9 +20,10 @@ static void *metal_library_new_source(void *self, const char *sel, void *source,
     (void)options;
     if (error) *error = NULL;
     if (!source) return NULL;
-    const char *text = fo_bytes(source);
-    if (!text) return NULL;
-    size_t len = strlen(text);
+    const void *raw = NULL;
+    size_t len = 0;
+    if (!chm_foundation_data_bytes(source, &raw, &len) || !raw || !len) return NULL;
+    const char *text = (const char *)raw;
     void *object = chm_foundation_alloc_obj("MTLLibrary", 0);
     if (!object) return NULL;
     chm_metal_library_store(object, text, len);
@@ -42,9 +43,10 @@ static void *metal_library_new_data(void *self, const char *sel, void *data, voi
     if (blob && blob->bytes && blob->length) {
         bytes = blob->bytes;
         length = blob->length;
-    } else if (fo_is_data(data)) {
-        bytes = (const unsigned char *)((fo_data *)data)->bytes;
-        length = (size_t)((fo_data *)data)->length;
+    } else {
+        const void *raw = NULL;
+        if (!chm_foundation_data_bytes(data, &raw, &length) || !raw || !length) return NULL;
+        bytes = (const unsigned char *)raw;
     }
     if (!bytes || !length) return NULL;
     void *object = chm_foundation_alloc_obj("MTLLibrary", 0);
@@ -65,13 +67,18 @@ static void *metal_function_new(void *self, const char *sel, void *name)
     if (!self || !name) return NULL;
     metal_resource *library = metal_resource_for(self, METAL_DESCRIPTOR);
     if (!library || !library->bytes) return NULL;
-    const char *entry = chm_foundation_utf8(name);
+    const void *raw = NULL;
+    size_t raw_len = 0;
+    if (!chm_foundation_data_bytes(name, &raw, &raw_len) || !raw || !raw_len) return NULL;
+    char *entry = (char *)malloc(raw_len + 1);
     if (!entry) return NULL;
+    memcpy(entry, raw, raw_len);
+    entry[raw_len] = 0;
     void *object = chm_foundation_alloc_obj("MTLFunction", 0);
     if (!object) return NULL;
     metal_resource *function = metal_resource_make(object, METAL_DESCRIPTOR);
     if (!function) return NULL;
-    function->bytes = (unsigned char *)strdup(entry);
+    function->bytes = (unsigned char *)entry;
     function->first = library;
     return object;
 }
