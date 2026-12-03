@@ -4,6 +4,7 @@ pub mod emit;
 pub mod types;
 
 use crate::emit::Emitter;
+use metal2vulkan_air::abi::Stage;
 use metal2vulkan_air::bitcode;
 use metal2vulkan_air::budget::{Budget, Meter};
 use metal2vulkan_air::container;
@@ -72,7 +73,7 @@ fn module_matches(decoded: &bitcode::Decoded, pick: &str) -> bool {
     false
 }
 
-fn translate(bytes: &[u8], entry: Option<&str>, want: Option<&str>) -> Result<String, String> {
+pub fn translate(bytes: &[u8], entry: Option<&str>, want: Option<&str>) -> Result<String, String> {
     let modules = decode_all(bytes)?;
     let pick = match (want, entry) {
         (Some(w), _) if !w.is_empty() => Some(w.to_string()),
@@ -88,13 +89,25 @@ fn translate(bytes: &[u8], entry: Option<&str>, want: Option<&str>) -> Result<St
     };
     let decoded = &modules[index];
     let m = &decoded.module;
+    let frag = match &pick {
+        Some(p) => decoded.abi.entries.iter().any(|e| {
+            let n = m
+                .func(e.func)
+                .and_then(|f| m.symbols().as_str(f.name))
+                .unwrap_or("");
+            n.eq_ignore_ascii_case(p) && matches!(e.stage, Stage::Fragment { .. })
+        }),
+        None => false,
+    };
     let mut e = Emitter::new(m);
+    e.frag = frag;
     let mut text = e.program();
     if let Some(w) = pick {
         let mut found = None;
         for id in m.parts().funcs.iter().map(|(id, _)| id) {
             let Some(f) = m.func(id) else { continue };
-            let Some(Type::Function { params, .. }) = m.types().get(f.ty) else { continue };
+            let Some(Type::Function { params, ret, .. }) = m.types().get(f.ty) else { continue };
+            let vec4_ret = matches!(m.types().get(*ret), Some(Type::Vector { len: 4, .. }));
             let name = m.symbols().as_str(f.name).unwrap_or("").to_string();
             if !w.eq_ignore_ascii_case(&name) && !w.eq_ignore_ascii_case(&format!("{:?}", f.name)) {
                 continue;
@@ -111,11 +124,13 @@ fn translate(bytes: &[u8], entry: Option<&str>, want: Option<&str>) -> Result<St
                     _ => args.push("0.0".to_string()),
                 }
             }
-            found = Some(format!(
-                "\nvoid main() {{ {} ({}); }}\n",
-                name.replace(['.', '-'], "_"),
-                args.join(", ")
-            ));
+            let call = format!("{} ({})", name.replace(['.', '-'], "_"), args.join(", "));
+            let stmt = if frag && vec4_ret {
+                format!("chm_frag_color = {};", call)
+            } else {
+                format!("{};", call)
+            };
+            found = Some(format!("\nvoid main() {{ {} }}\n", stmt));
             break;
         }
         if let Some(main) = found {

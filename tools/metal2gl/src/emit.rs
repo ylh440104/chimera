@@ -18,6 +18,8 @@ pub struct Emitter<'a> {
     pub places: HashMap<u32, (String, String, TypeId)>,
     pub buffer_types: HashMap<(u32, u32), String>,
     pub block_ids: HashMap<u32, u32>,
+    pub buf_of_inst: HashMap<u32, u32>,
+    pub frag: bool,
 }
 
 impl<'a> Emitter<'a> {
@@ -34,6 +36,8 @@ impl<'a> Emitter<'a> {
             places: HashMap::new(),
             buffer_types: HashMap::new(),
             block_ids: HashMap::new(),
+            buf_of_inst: HashMap::new(),
+            frag: false,
         }
     }
 
@@ -126,6 +130,22 @@ impl<'a> Emitter<'a> {
         format!("d{}_{}", buf, clean)
     }
 
+    fn size_of(&self, t: TypeId) -> u64 {
+        match self.m.types().get(t) {
+            Some(Type::Int(w)) => (*w as u64 + 7) / 8,
+            Some(Type::Half) => 2,
+            Some(Type::Float) => 4,
+            Some(Type::Double) => 8,
+            Some(Type::Ptr { .. }) => 8,
+            Some(Type::Vector { elem, len }) => self.size_of(*elem).saturating_mul(*len as u64),
+            Some(Type::Array { elem, len }) => self.size_of(*elem).saturating_mul(*len),
+            Some(Type::Struct { fields, .. }) => {
+                fields.iter().map(|f| self.size_of(*f)).sum::<u64>()
+            }
+            _ => 0,
+        }
+    }
+
     fn buf_of(name: &str) -> u32 {
         name.trim_start_matches('d')
             .split('_')
@@ -133,6 +153,56 @@ impl<'a> Emitter<'a> {
             .unwrap_or("0")
             .parse::<u32>()
             .unwrap_or(0)
+    }
+
+    fn resolve_buf(&self, v: &Value) -> Option<u32> {
+        match v {
+            Value::Arg(a) => self.buffers.get(&a.raw()).copied(),
+            Value::Inst(i) => self.buf_of_inst.get(&i.raw()).copied(),
+            Value::Const(_) => None,
+        }
+    }
+
+    fn scan_bufs(&mut self, body: &Body) {
+        let blocks: Vec<BlockId> = body.blocks.iter().map(|(id, _)| id).collect();
+        for b in &blocks {
+            for (iid, inst) in body.block_insts(*b) {
+                let from = match &inst.kind {
+                    InstKind::Gep { base, .. } => self.resolve_buf(base),
+                    InstKind::Cast { v, .. } => self.resolve_buf(v),
+                    _ => None,
+                };
+                if let Some(buf) = from {
+                    self.buf_of_inst.insert(iid.raw(), buf);
+                }
+            }
+        }
+    }
+
+    fn array_levels(&self, t: TypeId) -> usize {
+        let mut cur = t;
+        let mut n = 0;
+        for _ in 0..4 {
+            match self.m.types().get(cur) {
+                Some(Type::Array { elem, .. }) => {
+                    cur = *elem;
+                    n += 1;
+                }
+                _ => break,
+            }
+        }
+        n
+    }
+
+    fn strip_array(&self, t: TypeId) -> TypeId {
+        let mut cur = t;
+        for _ in 0..4 {
+            match self.m.types().get(cur) {
+                Some(Type::Array { elem, .. }) => cur = *elem,
+                _ => break,
+            }
+        }
+        cur
     }
 
     pub fn program(&mut self) -> String {
@@ -155,6 +225,9 @@ impl<'a> Emitter<'a> {
             body.push('\n');
         }
         let mut out = String::from("#version 310 es\nprecision highp float;\nprecision highp int;\n\n");
+        if self.frag {
+            out.push_str("layout(location = 0) out vec4 chm_frag_color;\n");
+        }
         out.push_str(&self.types.decls);
         out.push('\n');
         if self.samplers {
@@ -183,6 +256,7 @@ impl<'a> Emitter<'a> {
             _ => self.ty(ret),
         };
         self.buffers.clear();
+        self.buf_of_inst.clear();
         self.places.clear();
         self.block_ids.clear();
         self.types_of.clear();
@@ -200,6 +274,27 @@ impl<'a> Emitter<'a> {
         let blocks: Vec<BlockId> = body.blocks.iter().map(|(id, _)| id).collect();
         for (n, b) in blocks.iter().enumerate() {
             self.block_ids.insert(b.raw(), n as u32);
+        }
+        let mut widest: HashMap<u32, TypeId> = HashMap::new();
+        self.scan_bufs(body);
+        for b in &blocks {
+            for (_iid, inst) in body.block_insts(*b) {
+                if let InstKind::Gep { src_ty, base, .. } = &inst.kind {
+                    let Some(buf) = self.resolve_buf(base) else { continue };
+                    let cur = widest.get(&buf).copied();
+                    let size = self.size_of(*src_ty);
+                    let keep = match cur {
+                        Some(t) if self.size_of(t) >= size => true,
+                        _ => false,
+                    };
+                    if !keep {
+                        widest.insert(buf, *src_ty);
+                    }
+                }
+            }
+        }
+        for (buf, ty) in widest {
+            self.elem_of.insert(buf, self.strip_array(ty));
         }
         let _ = writeln!(out, "{} {}({}) {{", ret_ty, name, sig.join(", "));
         let mut phis = Vec::new();
@@ -367,24 +462,72 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(out, "        {} = {};", expr, v);
             }
             InstKind::Gep { src_ty, base, indices, .. } => {
-                let (base_name, base_suffix, _) = self.place_of(base);
-                let first = matches!(base, Value::Arg(_));
-                let mut name = if first {
-                    let buf = Self::buf_of(&base_name);
-                    let elem = *self.elem_of.entry(buf).or_insert(*src_ty);
-                    let ty_text = self.ty(elem);
-                    let nm = Self::buffer_name(buf, &ty_text);
-                    self.used.push((buf, ty_text.clone()));
-                    nm
-                } else {
-                    base_name
+                let root = self.resolve_buf(base);
+                let pure = match base {
+                    Value::Arg(_) => true,
+                    Value::Inst(k) => !self.places.contains_key(&k.raw()),
+                    Value::Const(_) => false,
                 };
-                let mut suffix = base_suffix;
-                let mut cur = *src_ty;
+                let first = pure && root.is_some();
+                let mut name;
+                let mut suffix;
+                let mut cur;
+                let levels;
+                let mut ratio: Option<u64> = None;
+                if first {
+                    let buf = root.unwrap();
+                    let elem = match self.elem_of.get(&buf).copied() {
+                        Some(e) => e,
+                        None => {
+                            let e = self.strip_array(*src_ty);
+                            self.elem_of.insert(buf, e);
+                            e
+                        }
+                    };
+                    let ty_text = self.ty(elem);
+                    name = Self::buffer_name(buf, &ty_text);
+                    self.used.push((buf, ty_text.clone()));
+                    suffix = String::new();
+                    cur = elem;
+                    levels = self.array_levels(*src_ty);
+                } else {
+                    let (bn, bs, c) = self.place_of(base);
+                    name = bn;
+                    suffix = bs;
+                    cur = c;
+                    levels = 0;
+                    if let Some(buf) = root {
+                        let narrow = self.size_of(*src_ty);
+                        if narrow > 0 {
+                            if let Some(c2) = self.elem_of.get(&buf).copied() {
+                                if self.size_of(c2) > narrow {
+                                    ratio = Some(self.size_of(c2) / narrow);
+                                }
+                            }
+                        }
+                    }
+                }
                 for (k, extra) in indices.iter().enumerate() {
                     let e = self.value(extra);
-                    if k == 0 {
-                        suffix.push_str(&format!("[{}]", e));
+                    if first {
+                        if k == 0 && levels == 0 {
+                            suffix.push_str(&format!("[{}]", e));
+                            continue;
+                        }
+                        if k == 0 || k < levels {
+                            continue;
+                        }
+                        if k == levels {
+                            suffix.push_str(&format!("[{}]", e));
+                            continue;
+                        }
+                    } else if k == 0 {
+                        match ratio {
+                            Some(r) => suffix.push_str(&format!("[({}) * {}]", e, r)),
+                            None => suffix.push_str(&format!("[{}]", e)),
+                        }
+                        continue;
+                    } else if ratio.is_some() {
                         continue;
                     }
                     match self.m.types().get(cur) {
@@ -406,8 +549,7 @@ impl<'a> Emitter<'a> {
                         _ => suffix.push_str(&format!("[{}]", e)),
                     }
                 }
-                let _ = name;
-                self.places.insert(iid.raw(), (name.clone(), suffix, cur));
+                self.places.insert(iid.raw(), (name, suffix, cur));
             }
             InstKind::Load { ptr, .. } => {
                 let (base_name, suffix, _) = self.place_of(ptr);
@@ -493,7 +635,15 @@ impl<'a> Emitter<'a> {
                     };
                     match fields {
                         Some(fs) if fs.len() > 1 => {
-                            let mut parts = vec![e];
+                            let want = self.ty(fs[0]);
+                            let head = if want == "vec4" {
+                                e
+                            } else if want.ends_with("vec4") {
+                                format!("{}({})", want, e)
+                            } else {
+                                self.zero_value(fs[0])
+                            };
+                            let mut parts = vec![head];
                             for f in fs.iter().skip(1) {
                                 parts.push(self.zero_value(*f));
                             }
@@ -519,6 +669,10 @@ impl<'a> Emitter<'a> {
                     };
                     let head = match arg_ty {
                         Some(t) if Some(t) == fs.first().copied() => arg.clone(),
+                        Some(t) if self.size_of(t) == self.size_of(fs[0]) => {
+                            let cast = self.ty(fs[0]);
+                            format!("{}({})", cast, arg)
+                        }
                         _ => self.zero_value(fs[0]),
                     };
                     let mut parts = vec![head];
