@@ -1678,6 +1678,7 @@ void chm_ui_shutdown(chm_session *s)
 #include "uikit_extra.inc"
 #include "uikit_gles.inc"
 #include "metal_gles.inc"
+#include "metal_air.inc"
 #include "metal_gl.inc"
 
 #include "ui_split_methods.inc"
@@ -1756,6 +1757,7 @@ static const chm_host_method ui_touch_classes[] = {
     chm_objc_register_host(s, ui_touch_classes, sizeof(ui_touch_classes) / sizeof(*ui_touch_classes));
     chm_objc_register_host(s, metal_methods, sizeof(metal_methods) / sizeof(*metal_methods));
     chm_metal_drawable_ensure(g_vw, g_vh);
+    chm_air_init();
     chm_scene_application_role = chm_foundation_string(CHM_APPLICATION_ROLE);
     for (i = 0; g_ui_methods[i].sel; i++) {
         chm_method_reg m;

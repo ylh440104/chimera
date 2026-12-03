@@ -72,6 +72,26 @@ jobs:
         env:
           ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/26.1.10909125
         run: sh tools/build_crypto.sh android-arm64 "$PWD/crypto-android"
+      - name: Build Metal AIR to GLSL backend
+        run: |
+          set -e
+          if ! command -v cargo >/dev/null; then
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            . "$HOME/.cargo/env"
+          fi
+          rustup target add aarch64-linux-android >/dev/null
+          cd tools/metal2gl
+          if [ ! -d vendor/metal2vulkan ]; then
+            git clone --depth 1 https://github.com/steelbrain/metal2vulkan.git vendor/metal2vulkan
+          fi
+          NDK=/usr/local/lib/android/sdk/ndk/26.1.10909125
+          CC_AARCH64="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_AARCH64"
+          cargo build --release --target aarch64-linux-android --lib
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a"
+          cp target/aarch64-linux-android/release/libmetal2gl.so \
+             "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libmetal2gl.so"
+          ls -l "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libmetal2gl.so"
       - name: Darwin formatter device fixture
         run: |
           if ! command -v clang-18 >/dev/null || ! command -v ld64.lld-18 >/dev/null; then

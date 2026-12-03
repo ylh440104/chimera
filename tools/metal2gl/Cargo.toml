@@ -1,0 +1,16 @@
+[package]
+name = "metal2gl"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+metal2vulkan-air = { path = "vendor/metal2vulkan/crates/metal2vulkan-air" }
+
+[[bin]]
+name = "metal2gl"
+path = "src/main.rs"
+
+[lib]
+name = "metal2gl"
+path = "src/capi.rs"
+crate-type = ["cdylib"]
