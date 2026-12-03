@@ -451,12 +451,12 @@ static void *objc_copyWeak_impl(void *dst, void *src)
 
 static void *metal_default_device(void)
 {
-    return NULL;
+    return chm_metal_default_device();
 }
 
 static void *metal_copy_devices(void)
 {
-    return chm_foundation_alloc_obj("NSArray", 0);
+    return chm_metal_copy_devices();
 }
 
 static const fw_entry g_fw[] = {

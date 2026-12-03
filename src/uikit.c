@@ -1677,6 +1677,8 @@ void chm_ui_shutdown(chm_session *s)
 #include "uikit_toolkit.inc"
 #include "uikit_extra.inc"
 #include "uikit_gles.inc"
+#include "metal_gles.inc"
+#include "metal_gl.inc"
 
 #include "ui_split_methods.inc"
 
@@ -1697,7 +1699,35 @@ void chm_ui_init(chm_session *s)
     static const chm_host_method cell_image = {"UITableViewCell", "imageView", "@@:", cell_part, 0};
     chm_objc_register_host(s, &cell_image, 1);
     chm_objc_register_host(s, extra_methods, sizeof(extra_methods) / sizeof(*extra_methods));
-    static const chm_host_method ui_touch_classes[] = {
+    static const chm_host_method metal_methods[] = {
+    {"MTLDevice", "newCommandQueue", "@@:", (void *)metal_queue_new, 0},
+    {"MTLDevice", "newCommandQueueWithMaxCommandBufferCount:", "@@:Q", (void *)metal_queue_new, 0},
+    {"MTLDevice", "newBufferWithLength:options:", "@@:QQ", (void *)metal_buffer_new_length, 0},
+    {"MTLDevice", "newBufferWithBytes:length:options:", "@@:@QQ", (void *)metal_buffer_new_bytes, 0},
+    {"MTLDevice", "newTextureWithDescriptor:", "@@:@", (void *)metal_texture_new, 0},
+    {"MTLDevice", "newRenderPipelineStateWithDescriptor:error:", "@@:@^@", (void *)metal_pipeline_new, 0},
+    {"MTLDevice", "newRenderPipelineStateWithDescriptor:", "@@:@", (void *)metal_pipeline_new, 0},
+    {"MTLBuffer", "contents", "^v@:", (void *)metal_buffer_contents, 0},
+    {"MTLBuffer", "length", "Q@:", (void *)metal_buffer_length, 0},
+    {"MTLBuffer", "didModifyRange:", "v@:{_NSRange=QQ}", (void *)metal_buffer_sync, 0},
+    {"MTLTexture", "width", "Q@:", (void *)metal_texture_width, 0},
+    {"MTLTexture", "height", "Q@:", (void *)metal_texture_height, 0},
+    {"MTLTexture", "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", "v@:{MTLRegion={MTLOrigin=qqq}{MTLSize=qqq}}Q^vQ", NULL, 0},
+    {"MTLCommandQueue", "commandBuffer", "@@:", (void *)metal_command_buffer_new, 0},
+    {"MTLCommandBuffer", "renderCommandEncoderWithDescriptor:", "@@:@", (void *)metal_encoder_new, 0},
+    {"MTLCommandBuffer", "presentDrawable:", "v@:@", (void *)metal_command_buffer_present, 0},
+    {"MTLCommandBuffer", "commit", "v@:", (void *)metal_command_buffer_commit, 0},
+    {"MTLRenderCommandEncoder", "setRenderPipelineState:", "v@:@", (void *)metal_encoder_pipeline, 0},
+    {"MTLRenderCommandEncoder", "setVertexBuffer:offset:atIndex:", "v@:@QQ", (void *)metal_encoder_buffer, 0},
+    {"MTLRenderCommandEncoder", "setFragmentBuffer:offset:atIndex:", "v@:@QQ", (void *)metal_encoder_buffer, 0},
+    {"MTLRenderCommandEncoder", "setVertexTexture:atIndex:", "v@:@Q", (void *)metal_encoder_texture, 0},
+    {"MTLRenderCommandEncoder", "setFragmentTexture:atIndex:", "v@:@Q", (void *)metal_encoder_texture, 0},
+    {"MTLRenderCommandEncoder", "setViewport:", "v@:{MTLViewport=dddddd}", (void *)metal_encoder_viewport, 0},
+    {"MTLRenderCommandEncoder", "drawPrimitives:vertexStart:vertexCount:", "v@:QQQ", (void *)metal_encoder_draw, 0},
+    {"MTLRenderCommandEncoder", "drawPrimitives:vertexStart:vertexCount:instanceCount:", "v@:QQQQ", (void *)metal_encoder_draw, 0},
+    {"MTLRenderCommandEncoder", "endEncoding", "v@:", (void *)metal_encoder_end, 0},
+};
+static const chm_host_method ui_touch_classes[] = {
     {"UITouch", "locationInView:", "{CGPoint=dd}@:@", (void *)touch_location, 0},
     {"UITouch", "previousLocationInView:", "{CGPoint=dd}@:@", (void *)touch_previous_location, 0},
     {"UITouch", "view", "@@:", (void *)touch_view, 0},
@@ -1710,6 +1740,7 @@ void chm_ui_init(chm_session *s)
 };
     chm_objc_register_host(s, gles_methods, sizeof(gles_methods) / sizeof(*gles_methods));
     chm_objc_register_host(s, ui_touch_classes, sizeof(ui_touch_classes) / sizeof(*ui_touch_classes));
+    chm_objc_register_host(s, metal_methods, sizeof(metal_methods) / sizeof(*metal_methods));
     chm_scene_application_role = chm_foundation_string(CHM_APPLICATION_ROLE);
     for (i = 0; g_ui_methods[i].sel; i++) {
         chm_method_reg m;

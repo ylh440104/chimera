@@ -245,6 +245,10 @@ int chm_ui_paint(chm_draw_fn draw, void *context, int width, int height);
 int chm_ui_render(uint32_t *buf, int bw, int bh);
 int chm_ui_view_count(void);
 int chm_ui_pointer(int phase, double x, double y);
+void *chm_metal_default_device(void);
+void *chm_metal_copy_devices(void);
+void chm_metal_reset(void);
+
 int chm_ui_pan(int phase, double x, double y);
 int chm_ui_scroll(double x, double y, double delta);
 uint64_t chm_ui_focused_field(void);
