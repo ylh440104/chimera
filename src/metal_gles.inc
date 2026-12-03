@@ -216,7 +216,12 @@ static int mg_gl_load(void)
                mg.buffer_data && mg.vertex_attrib_pointer && mg.draw_arrays &&
                mg.gen_textures && mg.viewport && mg.create_shader && mg.create_program;
     if (!mg.ready) {
-        if (g_sess) chm_session_log(g_sess, "metal: GLES entry points incomplete");
+        if (g_sess) {
+            chm_session_log(g_sess, "metal: GLES entry points incomplete clear=%d clear_color=%d gen_buffers=%d bind_buffer=%d buffer_data=%d attrib=%d draw_arrays=%d gen_textures=%d viewport=%d create_shader=%d create_program=%d",
+                            mg.clear != 0, mg.clear_color != 0, mg.gen_buffers != 0, mg.bind_buffer != 0,
+                            mg.buffer_data != 0, mg.vertex_attrib_pointer != 0, mg.draw_arrays != 0,
+                            mg.gen_textures != 0, mg.viewport != 0, mg.create_shader != 0, mg.create_program != 0);
+        }
         return 0;
     }
     if (g_sess) chm_session_log(g_sess, "metal: GLES backend loaded");
