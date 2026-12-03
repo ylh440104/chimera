@@ -18,6 +18,7 @@ static void *demo_object(const char *cls, int kind)
 
 static int metal_demo_build(void)
 {
+    chm_foundation_init(NULL);
     void *device = metal_device_default();
     if (!device) return 0;
     void *library = demo_object("MTLLibrary", METAL_DESCRIPTOR);
@@ -71,14 +72,14 @@ static int metal_demo_build(void)
 int chm_metal_demo_frame(int width, int height)
 {
     if (g_demo_failed) return -1;
-    if (!mg_gl_load()) return -1;
-    if (!chm_metal_drawable_ensure(width, height)) return -1;
+    if (!mg_gl_load()) return -2;
+    if (!chm_metal_drawable_ensure(width, height)) return -3;
     if (!g_demo_ready) {
         g_demo_ready = metal_demo_build();
         if (!g_demo_ready) {
             g_demo_failed = 1;
             if (g_sess) chm_session_log(g_sess, "metal demo: pipeline build failed");
-            return -1;
+            return -4;
         }
         if (g_sess) chm_session_log(g_sess, "metal demo: pipeline ready");
     }
