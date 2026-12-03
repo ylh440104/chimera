@@ -1712,7 +1712,6 @@ void chm_ui_init(chm_session *s)
     {"MTLBuffer", "didModifyRange:", "v@:{_NSRange=QQ}", (void *)metal_buffer_sync, 0},
     {"MTLTexture", "width", "Q@:", (void *)metal_texture_width, 0},
     {"MTLTexture", "height", "Q@:", (void *)metal_texture_height, 0},
-    {"MTLTexture", "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", "v@:{MTLRegion={MTLOrigin=qqq}{MTLSize=qqq}}Q^vQ", NULL, 0},
     {"MTLCommandQueue", "commandBuffer", "@@:", (void *)metal_command_buffer_new, 0},
     {"MTLCommandBuffer", "renderCommandEncoderWithDescriptor:", "@@:@", (void *)metal_encoder_new, 0},
     {"MTLCommandBuffer", "presentDrawable:", "v@:@", (void *)metal_command_buffer_present, 0},

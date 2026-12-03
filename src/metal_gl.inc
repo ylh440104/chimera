@@ -180,18 +180,6 @@ static unsigned long metal_texture_height(void *self, const char *sel)
     return entry ? (unsigned long)entry->height : 0;
 }
 
-static void metal_texture_replace(void *self, const char *sel, const void *bytes, unsigned long pitch, unsigned long height)
-{
-    (void)sel;
-    metal_resource *entry = metal_resource_for(self, METAL_TEXTURE);
-    if (!entry || !entry->name || !bytes) return;
-    mg.bind_texture(MG_TEXTURE_2D, entry->name);
-    mg.pixel_storei(MG_UNPACK_ALIGNMENT, 1);
-    mg.tex_image_2d(MG_TEXTURE_2D, 0, (mg_int)entry->format, entry->width, (mg_int)height, 0,
-                    MG_RGBA, MG_UNSIGNED_BYTE, bytes);
-    (void)pitch;
-}
-
 static mg_uint metal_program_from_shader(const char *vertex, const char *fragment)
 {
     if (!mg.create_shader || !mg.compile_shader) return 0;
@@ -355,14 +343,6 @@ static void metal_encoder_viewport(void *self, const char *sel, double x, double
     mg.viewport((mg_int)x, (mg_int)y, (mg_int)w, (mg_int)h);
 }
 
-static void metal_encoder_clear(void *self, const char *sel, double r, double g, double b, double a)
-{
-    (void)self;
-    (void)sel;
-    mg.clear_color((mg_float)r, (mg_float)g, (mg_float)b, (mg_float)a);
-    mg.clear(MG_COLOR_BUFFER_BIT | MG_DEPTH_BUFFER_BIT);
-}
-
 static void metal_encoder_draw(void *self, const char *sel, unsigned long type, unsigned long start, unsigned long count)
 {
     (void)self;
@@ -387,41 +367,3 @@ void chm_metal_reset(void)
     metal_backend_reset();
 }
 
-static void *metal_descriptor_new(void *self, const char *sel)
-{
-    (void)self;
-    (void)sel;
-    void *object = chm_foundation_alloc_obj("MTLRenderPipelineDescriptor", 0);
-    if (!object) return NULL;
-    metal_resource *entry = metal_resource_make(object, METAL_DESCRIPTOR);
-    if (!entry) return NULL;
-    entry->format = MG_RGBA8;
-    return object;
-}
-
-static void metal_descriptor_size(void *descriptor, int width, int height)
-{
-    metal_resource *entry = descriptor ? metal_resource_for(descriptor, METAL_DESCRIPTOR) : NULL;
-    if (!entry) return;
-    entry->width = width;
-    entry->height = height;
-}
-
-static void metal_descriptor_shaders(void *descriptor, const char *vertex, const char *fragment)
-{
-    metal_resource *entry = descriptor ? metal_resource_for(descriptor, METAL_DESCRIPTOR) : NULL;
-    if (!entry || !vertex || !fragment) return;
-    size_t vertex_length = strlen(vertex);
-    size_t fragment_length = strlen(fragment);
-    free(entry->bytes);
-    entry->bytes = malloc(vertex_length + fragment_length + 2);
-    if (!entry->bytes) {
-        entry->length = 0;
-        return;
-    }
-    memcpy(entry->bytes, vertex, vertex_length);
-    entry->bytes[vertex_length] = 0;
-    memcpy(entry->bytes + vertex_length + 1, fragment, fragment_length);
-    entry->bytes[vertex_length + 1 + fragment_length] = 0;
-    entry->length = vertex_length + 1;
-}
