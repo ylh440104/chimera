@@ -77,7 +77,7 @@ static void *metal_devices_all(void)
     return list;
 }
 
-static void metal_descriptor_stage(void *self, const char *sel, void *texture)
+static __attribute__((unused)) void metal_descriptor_stage(void *self, const char *sel, void *texture)
 {
     (void)self;
     (void)sel;
