@@ -12,6 +12,7 @@ pub struct Emitter<'a> {
     pub buffers: HashMap<u32, u32>,
     pub used: Vec<(u32, String)>,
     pub elem_of: HashMap<u32, TypeId>,
+    pub samplers: bool,
     pub places: HashMap<u32, (String, String, TypeId)>,
     pub buffer_types: HashMap<(u32, u32), String>,
     pub block_ids: HashMap<u32, u32>,
@@ -25,6 +26,7 @@ impl<'a> Emitter<'a> {
             buffers: HashMap::new(),
             used: Vec::new(),
             elem_of: HashMap::new(),
+            samplers: false,
             places: HashMap::new(),
             buffer_types: HashMap::new(),
             block_ids: HashMap::new(),
@@ -151,6 +153,9 @@ impl<'a> Emitter<'a> {
         let mut out = String::from("#version 310 es\nprecision highp float;\nprecision highp int;\n\n");
         out.push_str(&self.types.decls);
         out.push('\n');
+        if self.samplers {
+            out.push_str("uniform sampler2D u_tex;\n");
+        }
         let mut declared: BTreeSet<(u32, String)> = BTreeSet::new();
         for (buf, ty_text) in self.used.clone() {
             if !declared.insert((buf, ty_text.clone())) {
@@ -442,7 +447,13 @@ impl<'a> Emitter<'a> {
                 };
                 let arg = call.args.first().map(|v| self.value(v)).unwrap_or_else(|| "0".into());
                 let ty = self.ty(ity);
-                let expr = if ty.starts_with("int") {
+                let intrinsic = air_intrinsic(&name, &call.args, |v| self.value(v), &ty);
+                if intrinsic.is_some() {
+                    self.samplers = true;
+                }
+                let expr = if let Some(e) = intrinsic {
+                    e
+                } else if ty.starts_with("int") {
                     format!("int({})", arg)
                 } else if ty == "bool" {
                     format!("({} != 0)", arg)
@@ -498,6 +509,34 @@ impl<'a> Emitter<'a> {
             _ => {}
         }
     }
+}
+
+fn air_intrinsic<F>(name: &str, args: &[Value], val: F, ty: &str) -> Option<String>
+where
+    F: Fn(&Value) -> String,
+{
+    let a = |n: usize| args.get(n).map(&val);
+    if name.starts_with("air.sample_texture_2d_array") {
+        let coord = a(2).or_else(|| args.last().map(&val))?;
+        let layer = a(3).or_else(|| args.last().map(&val))?;
+        return Some(format!("texture(u_tex, vec3({}, {}))", coord, layer));
+    }
+    if name.starts_with("air.sample_texture_2d") {
+        let coord = a(2).or_else(|| args.last().map(&val))?;
+        return Some(format!("texture(u_tex, {})", coord));
+    }
+    if name.starts_with("air.sample_texture_cube") || name.starts_with("air.sample_texture_3d")
+        || name.starts_with("air.sample_texture_1d")
+    {
+        let coord = a(2).or_else(|| args.last().map(&val))?;
+        return Some(format!("texture(u_tex, {})", coord));
+    }
+    if name.starts_with("air.read_texture_2d") {
+        let coord = a(1).or_else(|| args.last().map(&val))?;
+        return Some(format!("texelFetch(u_tex, ivec2({}), 0)", coord));
+    }
+    let _ = ty;
+    None
 }
 
 fn float32(bits: u64) -> String {
