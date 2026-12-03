@@ -1680,6 +1680,7 @@ void chm_ui_shutdown(chm_session *s)
 #include "metal_gles.inc"
 #include "metal_air.inc"
 #include "metal_gl.inc"
+#include "metal_library.inc"
 
 #include "ui_split_methods.inc"
 
@@ -1708,6 +1709,11 @@ void chm_ui_init(chm_session *s)
     {"MTLDevice", "newTextureWithDescriptor:", "@@:@", (void *)metal_texture_new, 0},
     {"MTLDevice", "newRenderPipelineStateWithDescriptor:error:", "@@:@^@", (void *)metal_pipeline_new, 0},
     {"MTLDevice", "newRenderPipelineStateWithDescriptor:", "@@:@", (void *)metal_pipeline_new, 0},
+    {"MTLDevice", "newLibraryWithSource:options:error:", "@@:@@^@", (void *)metal_library_new_source, 0},
+    {"MTLDevice", "newLibraryWithSource:", "@@:@", (void *)metal_library_new_source, 0},
+    {"MTLDevice", "newLibraryWithData:error:", "@@:@^@", (void *)metal_library_new_data, 0},
+    {"MTLLibrary", "newFunctionWithName:", "@@:@", (void *)metal_function_new, 0},
+    {"MTLFunction", "name", "@@:", (void *)metal_function_name, 0},
     {"MTLBuffer", "contents", "^v@:", (void *)metal_buffer_contents, 0},
     {"MTLBuffer", "length", "Q@:", (void *)metal_buffer_length, 0},
     {"MTLBuffer", "didModifyRange:", "v@:{_NSRange=QQ}", (void *)metal_buffer_sync, 0},
@@ -1728,8 +1734,8 @@ void chm_ui_init(chm_session *s)
     {"MTLRenderCommandEncoder", "endEncoding", "v@:", (void *)metal_encoder_end, 0},
     {"MTLRenderPipelineColorAttachmentDescriptor", "setPixelFormat:", "v@:Q", (void *)metal_descriptor_noop, 0},
     {"MTLRenderPipelineColorAttachmentDescriptor", "setBlendingEnabled:", "v@:c", (void *)metal_descriptor_noop, 0},
-    {"MTLRenderPipelineDescriptor", "setVertexFunction:", "v@:@", (void *)metal_descriptor_stage, 0},
-    {"MTLRenderPipelineDescriptor", "setFragmentFunction:", "v@:@", (void *)metal_descriptor_stage, 0},
+    {"MTLRenderPipelineDescriptor", "setVertexFunction:", "v@:@", (void *)metal_descriptor_set_vertex_function, 0},
+    {"MTLRenderPipelineDescriptor", "setFragmentFunction:", "v@:@", (void *)metal_descriptor_set_fragment_function, 0},
     {"MTLRenderPipelineDescriptor", "setVertexDescriptor:", "v@:@", (void *)metal_descriptor_noop, 0},
     {"MTLRenderPipelineDescriptor", "setDepthAttachmentPixelFormat:", "v@:Q", (void *)metal_descriptor_noop, 0},
     {"MTLRenderPipelineDescriptor", "setStencilAttachmentPixelFormat:", "v@:Q", (void *)metal_descriptor_noop, 0},
