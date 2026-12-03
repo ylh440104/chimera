@@ -13,6 +13,8 @@ pub struct Emitter<'a> {
     pub used: Vec<(u32, String)>,
     pub elem_of: HashMap<u32, TypeId>,
     pub samplers: bool,
+    pub types_of: HashMap<u32, TypeId>,
+    pub arg_types: Vec<TypeId>,
     pub places: HashMap<u32, (String, String, TypeId)>,
     pub buffer_types: HashMap<(u32, u32), String>,
     pub block_ids: HashMap<u32, u32>,
@@ -27,6 +29,8 @@ impl<'a> Emitter<'a> {
             used: Vec::new(),
             elem_of: HashMap::new(),
             samplers: false,
+            types_of: HashMap::new(),
+            arg_types: Vec::new(),
             places: HashMap::new(),
             buffer_types: HashMap::new(),
             block_ids: HashMap::new(),
@@ -181,6 +185,8 @@ impl<'a> Emitter<'a> {
         self.buffers.clear();
         self.places.clear();
         self.block_ids.clear();
+        self.types_of.clear();
+        self.arg_types = params.to_vec();
         let mut sig = Vec::new();
         for (n, p) in params.iter().enumerate() {
             if matches!(self.m.types().get(*p), Some(Type::Ptr { .. })) {
@@ -246,6 +252,7 @@ impl<'a> Emitter<'a> {
 
     fn block(&mut self, out: &mut String, bid: BlockId, body: &Body) {
         for (iid, inst) in body.block_insts(bid).collect::<Vec<_>>() {
+            self.types_of.insert(iid.raw(), inst.ty);
             self.instruction(out, bid, iid, &inst.kind.clone(), inst.ty);
         }
     }
@@ -447,12 +454,53 @@ impl<'a> Emitter<'a> {
                 };
                 let arg = call.args.first().map(|v| self.value(v)).unwrap_or_else(|| "0".into());
                 let ty = self.ty(ity);
-                let intrinsic = air_intrinsic(&name, &call.args, |v| self.value(v), &ty);
+                let air = match &call.callee {
+                    Callee::Air { op, .. } => Some(format!("{:?}", op)),
+                    _ => None,
+                };
+                let mut rendered: Vec<String> = Vec::new();
+                let mut coord = String::new();
+                for v in call.args.iter() {
+                    let text = self.value(v);
+                    rendered.push(text.clone());
+                    let ty = match v {
+                        Value::Inst(i) => self.types_of.get(&i.raw()).copied(),
+                        Value::Arg(a) => self.arg_types.get(a.raw() as usize).copied(),
+                        _ => None,
+                    };
+                    if let Some(t) = ty {
+                        if coord.is_empty() {
+                            if let Some(Type::Vector { len: 2, .. }) = self.m.types().get(t) {
+                                coord = text;
+                            }
+                        }
+                    }
+                }
+                if coord.is_empty() {
+                    coord = rendered.last().cloned().unwrap_or_default();
+                }
+                let intrinsic = air
+                    .as_deref()
+                    .and_then(|tag| air_from_op(tag, &coord, &rendered))
+                    .or_else(|| air_intrinsic(&name, &call.args, |v| self.value(v), &ty));
                 if intrinsic.is_some() {
                     self.samplers = true;
                 }
                 let expr = if let Some(e) = intrinsic {
-                    e
+                    let fields = match self.m.types().get(ity) {
+                        Some(Type::Struct { fields, .. }) => Some(fields.to_vec()),
+                        _ => None,
+                    };
+                    match fields {
+                        Some(fs) if fs.len() > 1 => {
+                            let mut parts = vec![e];
+                            for f in fs.iter().skip(1) {
+                                parts.push(self.zero_value(*f));
+                            }
+                            format!("M{}({})", ity.raw(), parts.join(", "))
+                        }
+                        _ => e,
+                    }
                 } else if ty.starts_with("int") {
                     format!("int({})", arg)
                 } else if ty == "bool" {
@@ -509,6 +557,21 @@ impl<'a> Emitter<'a> {
             _ => {}
         }
     }
+}
+
+fn air_from_op(tag: &str, coord: &str, args: &[String]) -> Option<String> {
+    let dim3 = tag.contains("array: true");
+    if tag.contains("Sample") {
+        if dim3 {
+            let layer = args.len().checked_sub(2).and_then(|n| args.get(n)).cloned()?;
+            return Some(format!("texture(u_tex, vec3({}, {}))", coord, layer));
+        }
+        return Some(format!("texture(u_tex, {})", coord));
+    }
+    if tag.contains("Read") && !tag.contains("ReadWrite") {
+        return Some(format!("texelFetch(u_tex, ivec2({}), 0)", coord));
+    }
+    None
 }
 
 fn air_intrinsic<F>(name: &str, args: &[Value], val: F, ty: &str) -> Option<String>

@@ -11,55 +11,85 @@ use metal2vulkan_air::ir::{Idx, Type};
 use std::ffi::CString;
 use std::os::raw::{c_char, c_int};
 
-fn decode(bytes: &[u8]) -> Result<bitcode::Decoded, String> {
+fn decode_all(bytes: &[u8]) -> Result<Vec<bitcode::Decoded>, String> {
     let library = container::parse(bytes).map_err(|e| format!("container: {:?}", e))?;
-    let stream = match &library {
-        container::Library::Metallib(m) => {
-            if m.functions.is_empty() {
-                return Err("metallib has no functions".into());
-            }
-            m.functions[0].bitcode.to_vec()
-        }
-        container::Library::Module(m) => m.bytes.to_vec(),
+    let streams: Vec<Vec<u8>> = match &library {
+        container::Library::Metallib(m) => m.functions.iter().map(|f| f.bitcode.to_vec()).collect(),
+        container::Library::Module(m) => vec![m.bytes.to_vec()],
     };
+    if streams.is_empty() {
+        return Err("metallib has no functions".into());
+    }
     let budget = Budget::default();
-    let mut meter = Meter::new(&budget);
-    bitcode::decode(&stream, &mut meter).map_err(|e| format!("bitcode: {:?}", e))
+    let mut out = Vec::new();
+    for stream in streams {
+        let mut meter = Meter::new(&budget);
+        match bitcode::decode(&stream, &mut meter) {
+            Ok(decoded) => out.push(decoded),
+            Err(e) => return Err(format!("bitcode: {:?}", e)),
+        }
+    }
+    Ok(out)
 }
 
 fn summarize(bytes: &[u8]) -> String {
-    match decode(bytes) {
+    match decode_all(bytes) {
         Err(e) => format!("decode failed: {}", e),
-        Ok(decoded) => {
-            let m = &decoded.module;
-            let v = decoded.abi.air_version;
-            let head = match v {
-                Some(v) => format!("air {}.{}.{}", v.major, v.minor, v.patch),
-                None => "air unknown".to_string(),
-            };
-            let mut out = format!("{} entries={}", head, decoded.abi.entries.len());
-            for entry in decoded.abi.entries.iter() {
-                let name = m
-                    .func(entry.func)
-                    .and_then(|f| m.symbols().as_str(f.name))
-                    .unwrap_or("?");
-                out.push_str(&format!(" | {:?} {}", entry.stage, name));
+        Ok(modules) => {
+            let mut out = format!("modules={}", modules.len());
+            for decoded in modules.iter() {
+                let m = &decoded.module;
+                let v = decoded.abi.air_version;
+                let head = match v {
+                    Some(v) => format!("air {}.{}.{}", v.major, v.minor, v.patch),
+                    None => "air unknown".to_string(),
+                };
+                out.push_str(&format!(" | {} entries={}", head, decoded.abi.entries.len()));
+                for entry in decoded.abi.entries.iter() {
+                    let name = m
+                        .func(entry.func)
+                        .and_then(|f| m.symbols().as_str(f.name))
+                        .unwrap_or("?");
+                    out.push_str(&format!(" {:?} {}", entry.stage, name));
+                }
             }
             out
         }
     }
 }
 
-fn translate(bytes: &[u8], entry: Option<&str>, want: Option<&str>) -> Result<String, String> {
-    let decoded = decode(bytes)?;
+fn module_matches(decoded: &bitcode::Decoded, pick: &str) -> bool {
     let m = &decoded.module;
-    let mut e = Emitter::new(m);
-    let mut text = e.program();
+    for entry in decoded.abi.entries.iter() {
+        if let Some(f) = m.func(entry.func) {
+            if let Some(name) = m.symbols().as_str(f.name) {
+                if name.eq_ignore_ascii_case(pick) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn translate(bytes: &[u8], entry: Option<&str>, want: Option<&str>) -> Result<String, String> {
+    let modules = decode_all(bytes)?;
     let pick = match (want, entry) {
         (Some(w), _) if !w.is_empty() => Some(w.to_string()),
         (_, Some(name)) if !name.is_empty() => Some(name.to_string()),
         _ => None,
     };
+    let index = match &pick {
+        Some(p) => modules
+            .iter()
+            .position(|d| module_matches(d, p))
+            .ok_or_else(|| format!("no module exports entry {}", p))?,
+        None => 0,
+    };
+    let decoded = &modules[index];
+    let m = &decoded.module;
+    let mut e = Emitter::new(m);
+    let mut text = e.program();
     if let Some(w) = pick {
         let mut found = None;
         for id in m.parts().funcs.iter().map(|(id, _)| id) {
