@@ -153,9 +153,12 @@ typedef struct {
 
 static mg_gl mg;
 
+static void *mg_library = NULL;
+
 static void *mg_symbol(const char *name)
 {
-    return dlsym(RTLD_DEFAULT, name);
+    void *symbol = mg_library ? dlsym(mg_library, name) : NULL;
+    return symbol ? symbol : dlsym(RTLD_DEFAULT, name);
 }
 
 static int mg_gl_load(void)
@@ -168,6 +171,7 @@ static int mg_gl_load(void)
         if (g_sess) chm_session_log(g_sess, "metal: libGLESv2 unavailable, no GLES backend");
         return 0;
     }
+    mg_library = library;
     mg.clear = (mg_fn_clear)mg_symbol("glClear");
     mg.clear_color = (mg_fn_clear_color)mg_symbol("glClearColor");
     mg.enable = (mg_fn_enable)mg_symbol("glEnable");
