@@ -144,6 +144,7 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - name: write shader corpus
         run: |
           mkdir -p corpus
@@ -194,20 +195,22 @@ METAL
           ls -l corpus
       - name: build metal2gl
         run: |
-          rustup target add aarch64-apple-darwin 2>/dev/null || true
-          cd tools/metal2gl
+          set -e
+          cd "$GITHUB_WORKSPACE/tools/metal2gl"
           if [ ! -d vendor/metal2vulkan ]; then
             git clone --depth 1 https://github.com/steelbrain/metal2vulkan.git vendor/metal2vulkan
           fi
           cargo build --release
+          ls -l target/release/metal2gl
       - name: translate
         run: |
-          cd tools/metal2gl
-          for f in ../../corpus/*.metallib; do
+          set -x
+          cd "$GITHUB_WORKSPACE/tools/metal2gl"
+          for f in "$GITHUB_WORKSPACE"/corpus/*.metallib; do
             echo "=== $f"
             ./target/release/metal2gl "$f" || true
-          done > ../../corpus/translate.log 2>&1
-          cat ../../corpus/translate.log | head -80
+          done > "$GITHUB_WORKSPACE/corpus/translate.log" 2>&1
+          head -100 "$GITHUB_WORKSPACE/corpus/translate.log"
       - uses: actions/upload-artifact@v4
         with:
           name: metal2gl-corpus
