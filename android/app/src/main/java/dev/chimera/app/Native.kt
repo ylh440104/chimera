@@ -33,6 +33,8 @@ class Native {
 
         @JvmStatic
         external fun metalActive(): Boolean
+        @JvmStatic
+        external fun metalTriangle(width: Int, height: Int): Int
 
         @JvmStatic
         external fun paint(target: FramePainter, width: Int, height: Int): Int

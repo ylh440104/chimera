@@ -11,6 +11,7 @@ typedef float mg_float;
 typedef char mg_bool;
 
 #define MG_ARRAY_BUFFER 0x8892
+#define MG_SHADER_STORAGE_BUFFER 0x90D2
 #define MG_ELEMENT_ARRAY_BUFFER 0x8893
 #define MG_STATIC_DRAW 0x88E4
 #define MG_DYNAMIC_DRAW 0x88E8
@@ -102,6 +103,7 @@ typedef void (*mg_fn_delete_program)(mg_uint);
 typedef void (*mg_fn_delete_framebuffers)(mg_int, const mg_uint *);
 typedef void (*mg_fn_delete_renderbuffers)(mg_int, const mg_uint *);
 typedef void (*mg_fn_active_texture)(mg_uint);
+typedef void (*mg_fn_bind_buffer_base)(mg_uint, mg_uint, mg_uint);
 
 typedef struct {
     mg_fn_clear clear;
@@ -110,6 +112,7 @@ typedef struct {
     mg_fn_disable disable;
     mg_fn_gen_buffers gen_buffers;
     mg_fn_bind_buffer bind_buffer;
+    mg_fn_bind_buffer_base bind_buffer_base;
     mg_fn_buffer_data buffer_data;
     mg_fn_buffer_sub_data buffer_sub_data;
     mg_fn_vertex_attrib_pointer vertex_attrib_pointer;
@@ -178,6 +181,7 @@ static int mg_gl_load(void)
     mg.disable = (mg_fn_disable)mg_symbol("glDisable");
     mg.gen_buffers = (mg_fn_gen_buffers)mg_symbol("glGenBuffers");
     mg.bind_buffer = (mg_fn_bind_buffer)mg_symbol("glBindBuffer");
+    mg.bind_buffer_base = (mg_fn_bind_buffer_base)mg_symbol("glBindBufferBase");
     mg.buffer_data = (mg_fn_buffer_data)mg_symbol("glBufferData");
     mg.buffer_sub_data = (mg_fn_buffer_sub_data)mg_symbol("glBufferSubData");
     mg.vertex_attrib_pointer = (mg_fn_vertex_attrib_pointer)mg_symbol("glVertexAttribPointer");

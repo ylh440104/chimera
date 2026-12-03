@@ -1681,6 +1681,7 @@ void chm_ui_shutdown(chm_session *s)
 #include "metal_air.inc"
 #include "metal_gl.inc"
 #include "metal_library.inc"
+#include "metal_demo.inc"
 
 #include "ui_split_methods.inc"
 

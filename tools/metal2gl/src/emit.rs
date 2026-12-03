@@ -20,6 +20,11 @@ pub struct Emitter<'a> {
     pub block_ids: HashMap<u32, u32>,
     pub buf_of_inst: HashMap<u32, u32>,
     pub frag: bool,
+    pub vert: bool,
+    pub inputs: String,
+    pub varyings: String,
+    pub aliases: HashMap<u32, String>,
+    pub entry: String,
 }
 
 impl<'a> Emitter<'a> {
@@ -38,10 +43,15 @@ impl<'a> Emitter<'a> {
             block_ids: HashMap::new(),
             buf_of_inst: HashMap::new(),
             frag: false,
+            vert: false,
+            inputs: String::new(),
+            varyings: String::new(),
+            aliases: HashMap::new(),
+            entry: String::new(),
         }
     }
 
-    fn ty(&mut self, id: TypeId) -> String {
+    pub fn ty(&mut self, id: TypeId) -> String {
         self.types.glsl(self.m.types(), id).unwrap_or_else(|| "float".into())
     }
 
@@ -101,7 +111,11 @@ impl<'a> Emitter<'a> {
 
     fn value(&self, v: &Value) -> String {
         match v {
-            Value::Arg(i) => format!("a{}", i.raw()),
+            Value::Arg(i) => self
+                .aliases
+                .get(&i.raw())
+                .cloned()
+                .unwrap_or_else(|| format!("a{}", i.raw())),
             Value::Inst(i) => format!("i{}", i.raw()),
             Value::Const(c) => self.const_text(*c),
         }
@@ -206,6 +220,8 @@ impl<'a> Emitter<'a> {
     }
 
     pub fn program(&mut self) -> String {
+        self.inputs.clear();
+        self.varyings.clear();
         let parts = self.m.parts();
         let mut body = String::new();
         let ids: Vec<_> = parts.funcs.iter().map(|(id, _)| id).collect();
@@ -229,6 +245,7 @@ impl<'a> Emitter<'a> {
             out.push_str("layout(location = 0) out vec4 chm_frag_color;\n");
         }
         out.push_str(&self.types.decls);
+        out.push_str(&self.inputs);
         out.push('\n');
         if self.samplers {
             out.push_str("uniform sampler2D u_tex;\n");
@@ -261,11 +278,28 @@ impl<'a> Emitter<'a> {
         self.block_ids.clear();
         self.types_of.clear();
         self.arg_types = params.to_vec();
+        let is_entry = !self.entry.is_empty() && name.eq_ignore_ascii_case(&self.entry);
         let mut sig = Vec::new();
+        let mut inputs = String::new();
+        let mut slot = 0u32;
         for (n, p) in params.iter().enumerate() {
             if matches!(self.m.types().get(*p), Some(Type::Ptr { .. })) {
                 self.buffers.insert(n as u32, n as u32);
                 sig.push(format!("int a{}", n));
+            } else if is_entry && self.vert {
+                let t = self.ty(*p);
+                inputs.push_str(&format!("layout(location = {}) in {} a{};\n", slot, t, n));
+                slot += 1;
+            } else if is_entry && self.frag {
+                let t = self.ty(*p);
+                if matches!(self.m.types().get(*p), Some(Type::Vector { .. })) {
+                    let name = format!("chm_v{}", slot);
+                    inputs.push_str(&format!("in {} {};\n", t, name));
+                    self.aliases.insert(n as u32, name);
+                } else {
+                    inputs.push_str(&format!("{} a{} = {}(0);\n", t, n, t));
+                }
+                slot += 1;
             } else {
                 let t = self.ty(*p);
                 sig.push(format!("{} a{}", t, n));
@@ -296,6 +330,7 @@ impl<'a> Emitter<'a> {
         for (buf, ty) in widest {
             self.elem_of.insert(buf, self.strip_array(ty));
         }
+        self.inputs.push_str(&inputs);
         let _ = writeln!(out, "{} {}({}) {{", ret_ty, name, sig.join(", "));
         let mut phis = Vec::new();
         for b in &blocks {

@@ -99,8 +99,20 @@ pub fn translate(bytes: &[u8], entry: Option<&str>, want: Option<&str>) -> Resul
         }),
         None => false,
     };
+    let vert = match &pick {
+        Some(p) => decoded.abi.entries.iter().any(|en| {
+            let n = m
+                .func(en.func)
+                .and_then(|f| m.symbols().as_str(f.name))
+                .unwrap_or("");
+            n.eq_ignore_ascii_case(p) && matches!(en.stage, Stage::Vertex { .. })
+        }),
+        None => false,
+    };
     let mut e = Emitter::new(m);
     e.frag = frag;
+    e.vert = vert;
+    e.entry = pick.clone().unwrap_or_default();
     let mut text = e.program();
     if let Some(w) = pick {
         let mut found = None;
@@ -114,6 +126,10 @@ pub fn translate(bytes: &[u8], entry: Option<&str>, want: Option<&str>) -> Resul
             }
             let mut args = Vec::new();
             for p in params.iter() {
+                let is_ptr = matches!(m.types().get(*p), Some(Type::Ptr { .. }));
+                if (vert || frag) && !is_ptr {
+                    continue;
+                }
                 match m.types().get(*p) {
                     Some(Type::Ptr { .. }) => args.push("0".to_string()),
                     Some(Type::Vector { len, .. }) => {
@@ -125,12 +141,47 @@ pub fn translate(bytes: &[u8], entry: Option<&str>, want: Option<&str>) -> Resul
                 }
             }
             let call = format!("{} ({})", name.replace(['.', '-'], "_"), args.join(", "));
-            let stmt = if frag && vec4_ret {
-                format!("chm_frag_color = {};", call)
+            if vert {
+                let mut prelude = String::new();
+                let mut main_body = String::new();
+                match m.types().get(*ret) {
+                    Some(Type::Struct { fields, .. }) => {
+                        let fs = fields.to_vec();
+                        let mut v = 0usize;
+                        for (i, f) in fs.iter().enumerate() {
+                            if !matches!(m.types().get(*f), Some(Type::Vector { .. })) {
+                                continue;
+                            }
+                            let t = e.ty(*f);
+                            prelude.push_str(&format!("out {} chm_v{};\n", t, v));
+                            if i == 0 {
+                                main_body.push_str(&format!("    gl_Position = o.f{};\n", i));
+                            } else {
+                                main_body.push_str(&format!("    chm_v{} = o.f{};\n", v, i));
+                            }
+                            v += 1;
+                        }
+                        main_body = format!("    M{} o = {};\n{}", ret.raw(), call, main_body);
+                    }
+                    _ => {
+                        main_body = format!("    gl_Position = {};\n", call);
+                    }
+                }
+                text.push_str(&prelude);
+                text.push_str("\nvoid main() {\n");
+                text.push_str(&main_body);
+                text.push_str("}\n");
+                found = Some(String::new());
+            } else if frag {
+                let stmt = if vec4_ret {
+                    format!("chm_frag_color = {};", call)
+                } else {
+                    format!("{};", call)
+                };
+                found = Some(format!("\nvoid main() {{ {} }}\n", stmt));
             } else {
-                format!("{};", call)
-            };
-            found = Some(format!("\nvoid main() {{ {} }}\n", stmt));
+                found = Some(format!("\nvoid main() {{ {}; }}\n", call));
+            }
             break;
         }
         if let Some(main) = found {

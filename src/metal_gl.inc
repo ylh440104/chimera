@@ -13,6 +13,44 @@ typedef struct metal_resource {
 
 static metal_resource *metal_resources;
 
+typedef struct metal_attr_layout {
+    int count;
+    int size[8];
+    int offset[8];
+    int stride;
+} metal_attr_layout;
+
+static unsigned int g_metal_array_buffer;
+static metal_resource *g_metal_pipeline;
+
+static void metal_parse_vertex_layout(const char *src, metal_attr_layout *out)
+{
+    out->count = 0;
+    out->stride = 0;
+    const char *p = src;
+    while (p && (p = strstr(p, "layout(location")) != NULL) {
+        int loc = -1;
+        char type[32];
+        type[0] = 0;
+        if (sscanf(p, "layout(location = %d) in %31s", &loc, type) == 2 && out->count < 8) {
+            int size = 0;
+            if (strchr(type, 'v')) {
+                const char *digit = strpbrk(type, "234");
+                size = digit ? (*digit - '0') : 0;
+            } else if (strstr(type, "float") || strstr(type, "int") || strstr(type, "uint")) {
+                size = 1;
+            }
+            if (size > 0) {
+                int slot = out->count++;
+                out->size[slot] = size;
+                out->offset[slot] = out->stride;
+                out->stride += size * 4;
+            }
+        }
+        p += 8;
+    }
+}
+
 #define METAL_BUFFER 1
 #define METAL_TEXTURE 2
 #define METAL_PROGRAM 3
@@ -53,6 +91,7 @@ static void metal_backend_reset(void)
     while (metal_resources) {
         metal_resource *next = metal_resources->next;
         free(metal_resources->bytes);
+        free(metal_resources->second);
         free(metal_resources);
         metal_resources = next;
     }
@@ -265,6 +304,11 @@ static void *metal_pipeline_new(void *self, const char *sel, void *descriptor, v
     metal_resource *entry = metal_resource_make(object, METAL_PROGRAM);
     if (!entry) return NULL;
     entry->name = program;
+    metal_attr_layout *layout = (metal_attr_layout *)calloc(1, sizeof(*layout));
+    if (layout) {
+        metal_parse_vertex_layout(vertex, layout);
+        entry->second = layout;
+    }
     return object;
 }
 
@@ -320,7 +364,10 @@ static void metal_encoder_pipeline(void *self, const char *sel, void *state)
     (void)self;
     (void)sel;
     metal_resource *entry = state ? metal_resource_for(state, METAL_PROGRAM) : NULL;
-    if (entry && entry->name) mg.use_program(entry->name);
+    if (entry && entry->name) {
+        mg.use_program(entry->name);
+        g_metal_pipeline = entry;
+    }
 }
 
 static void metal_encoder_buffer(void *self, const char *sel, void *buffer, unsigned long offset, unsigned long index)
@@ -329,6 +376,7 @@ static void metal_encoder_buffer(void *self, const char *sel, void *buffer, unsi
     (void)sel;
     metal_resource *entry = buffer ? metal_resource_for(buffer, METAL_BUFFER) : NULL;
     if (!entry || !entry->name || index >= 16) return;
+    g_metal_array_buffer = entry->name;
     mg.bind_buffer(MG_ARRAY_BUFFER, entry->name);
     (void)offset;
 }
@@ -360,6 +408,16 @@ static void metal_encoder_draw(void *self, const char *sel, unsigned long type, 
     (void)sel;
     static const unsigned int primitives[] = {MG_POINTS, MG_LINES, MG_LINE_STRIP, MG_TRIANGLES, MG_TRIANGLE_STRIP};
     unsigned int mode = type < 5 ? primitives[type] : MG_TRIANGLES;
+    metal_attr_layout *layout = g_metal_pipeline ? (metal_attr_layout *)g_metal_pipeline->second : NULL;
+    if (layout && layout->count > 0 && g_metal_array_buffer && mg.vertex_attrib_pointer &&
+        mg.enable_vertex_attrib_array) {
+        mg.bind_buffer(MG_ARRAY_BUFFER, g_metal_array_buffer);
+        for (int i = 0; i < layout->count; i++) {
+            mg.enable_vertex_attrib_array((mg_uint)i);
+            mg.vertex_attrib_pointer((mg_uint)i, layout->size[i], MG_FLOAT, 0, layout->stride,
+                                     (const void *)(long)layout->offset[i]);
+        }
+    }
     mg.draw_arrays(mode, (mg_int)start, (mg_int)count);
 }
 

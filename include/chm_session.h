@@ -242,6 +242,7 @@ typedef struct {
 } chm_draw_command;
 typedef void (*chm_draw_fn)(void *context, const chm_draw_command *command);
 int chm_ui_paint(chm_draw_fn draw, void *context, int width, int height);
+int chm_metal_demo_frame(int width, int height);
 int chm_ui_render(uint32_t *buf, int bw, int bh);
 int chm_ui_view_count(void);
 int chm_ui_pointer(int phase, double x, double y);
