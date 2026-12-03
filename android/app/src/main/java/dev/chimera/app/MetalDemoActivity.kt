@@ -14,7 +14,7 @@ class MetalDemoActivity : AppCompatActivity() {
 
     private val renderer = object : GLSurfaceView.Renderer {
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-            GLSurfaceView.setEGLContextClientVersion(2)
+            gl?.glClearColor(0.06f, 0.07f, 0.09f, 1f)
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
