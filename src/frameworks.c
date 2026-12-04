@@ -12,6 +12,7 @@
 #include <math.h>
 #include "mach_port.inc"
 #include "audio_queue.inc"
+#include "audio_unit.inc"
 
 static uint64_t g_task_self;
 static uint64_t g_stack_guard;
@@ -583,6 +584,23 @@ static const fw_entry g_fw[] = {
     { "_CGBitmapContextGetAlphaInfo", cg_alpha_info },
     { "_CGBitmapContextGetColorSpace", cg_color_space },
     { "_CGContextDrawImage", CGContextDrawImage_impl },
+    { "_AudioComponentFindNext", (void *)AudioComponentFindNext_impl },
+    { "_AudioComponentInstanceNew", (void *)AudioComponentInstanceNew_impl },
+    { "_AudioComponentInstanceDispose", (void *)AudioComponentInstanceDispose_impl },
+    { "_AudioUnitInitialize", (void *)AudioUnitInitialize_impl },
+    { "_AudioUnitUninitialize", (void *)AudioUnitUninitialize_impl },
+    { "_AudioUnitSetProperty", (void *)AudioUnitSetProperty_impl },
+    { "_AudioUnitGetProperty", (void *)AudioUnitGetProperty_impl },
+    { "_AudioUnitRender", (void *)AudioUnitRender_impl },
+    { "_AudioOutputUnitStart", (void *)AudioOutputUnitStart_impl },
+    { "_AudioOutputUnitStop", (void *)AudioOutputUnitStop_impl },
+    { "_AUGraphStop", (void *)AUGraphStop_impl },
+    { "_AUGraphClose", (void *)AUGraphClose_impl },
+    { "_AudioFileOpenWithCallbacks", (void *)AudioFileOpenWithCallbacks_impl },
+    { "_AudioFileClose", (void *)AudioFileClose_impl },
+    { "_AudioFileGetPropertyInfo", (void *)AudioFileGetPropertyInfo_impl },
+    { "_AudioFileGetProperty", (void *)AudioFileGetProperty_impl },
+    { "_AudioFileReadPacketData", (void *)AudioFileReadPacketData_impl },
     { "_AudioQueueNewOutput", (void *)AudioQueueNewOutput_impl },
     { "_AudioQueueAllocateBuffer", (void *)AudioQueueAllocateBuffer_impl },
     { "_AudioQueueAllocateBufferWithPacketDescriptions", (void *)AudioQueueAllocateBuffer_impl },
