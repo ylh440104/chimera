@@ -1,6 +1,6 @@
 #include "chm_session.h"
 #include "chm_scene.h"
-
+#include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -648,12 +648,35 @@ static const fw_entry g_data[] = {
     { NULL, NULL }
 };
 
+static void *chm_host_symbol(const char *name)
+{
+    static void *sqlite_lib;
+    static void *zlib_lib;
+    const char *symbol;
+    if (!name || name[0] != '_') return NULL;
+    symbol = name + 1;
+    if (!strncmp(symbol, "sqlite3_", 8)) {
+        if (!sqlite_lib) sqlite_lib = dlopen("libsqlite.so", RTLD_NOW | RTLD_GLOBAL);
+        return sqlite_lib ? dlsym(sqlite_lib, symbol) : NULL;
+    }
+    if (!strncmp(symbol, "zlib", 4) || !strncmp(symbol, "inflate", 7) ||
+        !strncmp(symbol, "deflate", 7) || !strncmp(symbol, "compress", 8) ||
+        !strncmp(symbol, "uncompress", 10) || !strncmp(symbol, "crc32", 5) ||
+        !strncmp(symbol, "adler32", 7)) {
+        if (!zlib_lib) zlib_lib = dlopen("libz.so", RTLD_NOW | RTLD_GLOBAL);
+        return zlib_lib ? dlsym(zlib_lib, symbol) : NULL;
+    }
+    return NULL;
+}
+
 void *chm_frameworks_lookup(const char *name)
 {
     int i;
-
+    void *host;
     if (!name)
         return NULL;
+    host = chm_host_symbol(name);
+    if (host) return host;
     void *foundation = chm_foundation_cf_lookup(name);
     if (foundation) return foundation;
     for (i = 0; g_fw[i].name; i++) {
