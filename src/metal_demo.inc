@@ -66,6 +66,23 @@ static int metal_demo_build(void)
     if (!descriptor) return 0;
     metal_descriptor_set_vertex_function(descriptor, "", vertex);
     metal_descriptor_set_fragment_function(descriptor, "", fragment);
+    void *vertex_layout = demo_object("MTLVertexDescriptor", METAL_DESCRIPTOR);
+    void *attr_position = demo_object("MTLVertexAttributeDescriptor", METAL_DESCRIPTOR);
+    void *attr_uv = demo_object("MTLVertexAttributeDescriptor", METAL_DESCRIPTOR);
+    void *buffer_layout = demo_object("MTLVertexBufferLayoutDescriptor", METAL_DESCRIPTOR);
+    if (vertex_layout && attr_position && attr_uv && buffer_layout) {
+        metal_vertex_attribute_format(attr_position, "", 30);
+        metal_vertex_attribute_offset(attr_position, "", 0);
+        metal_vertex_attribute_buffer(attr_position, "", 0);
+        metal_vertex_attribute_format(attr_uv, "", 29);
+        metal_vertex_attribute_offset(attr_uv, "", 12);
+        metal_vertex_attribute_buffer(attr_uv, "", 0);
+        metal_vertex_layout_stride(buffer_layout, "", 20);
+        metal_vertex_set_attribute(vertex_layout, "", attr_position, 0);
+        metal_vertex_set_attribute(vertex_layout, "", attr_uv, 1);
+        metal_vertex_set_layout(vertex_layout, "", buffer_layout, 0);
+        metal_pipeline_vertex_descriptor(descriptor, "", vertex_layout);
+    }
     metal_resource *stages = metal_resource_for(descriptor, METAL_DESCRIPTOR);
     DEMO_LOG("glsl %zu bytes", stages ? stages->length : 0);
     g_demo_pipeline = metal_pipeline_new(device, "", descriptor, NULL);

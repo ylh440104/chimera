@@ -126,6 +126,83 @@ static void chm_metal_descriptor_stage(void *descriptor, void *function, int is_
     if (g_sess) chm_session_log(g_sess, "metal2gl: %s -> %zu bytes of GLSL", (const char *)entry->bytes, len);
 }
 
+static metal_vdesc *metal_vertex_descriptor_of(void *object, int create)
+{
+    metal_resource *entry = metal_resource_for(object, METAL_DESCRIPTOR);
+    if (!entry) return NULL;
+    if (!entry->second && create) entry->second = calloc(1, sizeof(metal_vdesc));
+    return (metal_vdesc *)entry->second;
+}
+
+static metal_vattr *metal_vertex_attribute_of(void *object)
+{
+    metal_resource *entry = metal_resource_for(object, METAL_DESCRIPTOR);
+    if (!entry) return NULL;
+    if (!entry->second) entry->second = calloc(1, sizeof(metal_vattr));
+    return (metal_vattr *)entry->second;
+}
+
+static metal_vlayout *metal_vertex_layout_of(void *object)
+{
+    metal_resource *entry = metal_resource_for(object, METAL_DESCRIPTOR);
+    if (!entry) return NULL;
+    if (!entry->second) entry->second = calloc(1, sizeof(metal_vlayout));
+    return (metal_vlayout *)entry->second;
+}
+
+static void metal_pipeline_vertex_descriptor(void *self, const char *sel, void *descriptor)
+{
+    (void)sel;
+    metal_resource *target = metal_resource_for(self, METAL_DESCRIPTOR);
+    if (!target) return;
+    target->second = descriptor ? metal_vertex_descriptor_of(descriptor, 1) : NULL;
+}
+
+static void metal_vertex_set_attribute(void *self, const char *sel, void *attribute, unsigned long index)
+{
+    (void)sel;
+    metal_vdesc *desc = metal_vertex_descriptor_of(self, 1);
+    if (!desc || index >= 8 || !attribute) return;
+    desc->attr_object[index] = (unsigned long)attribute;
+    desc->attr_set[index] = 1;
+}
+
+static void metal_vertex_set_layout(void *self, const char *sel, void *layout, unsigned long index)
+{
+    (void)sel;
+    metal_vdesc *desc = metal_vertex_descriptor_of(self, 1);
+    if (!desc || index >= 8 || !layout) return;
+    desc->layout_object[index] = (unsigned long)layout;
+    desc->layout_set[index] = 1;
+}
+
+static void metal_vertex_attribute_format(void *self, const char *sel, unsigned long value)
+{
+    (void)sel;
+    metal_vattr *attr = metal_vertex_attribute_of(self);
+    if (attr) attr->format = (unsigned)value;
+}
+
+static void metal_vertex_attribute_offset(void *self, const char *sel, unsigned long value)
+{
+    (void)sel;
+    metal_vattr *attr = metal_vertex_attribute_of(self);
+    if (attr) attr->offset = value;
+}
+
+static void metal_vertex_attribute_buffer(void *self, const char *sel, unsigned long value)
+{
+    (void)sel;
+    metal_vattr *attr = metal_vertex_attribute_of(self);
+    if (attr) attr->buffer = value;
+}
+
+static void metal_vertex_layout_stride(void *self, const char *sel, unsigned long value)
+{
+    (void)sel;
+    metal_vlayout *layout = metal_vertex_layout_of(self);
+    if (layout) layout->stride = value;
+}
 static void *metal_descriptor_set_vertex_function(void *self, const char *sel, void *function)
 {
     (void)sel;

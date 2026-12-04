@@ -18,9 +18,31 @@ typedef struct metal_attr_layout {
     int size[8];
     int offset[8];
     int stride;
+    int buf_index[8];
+    long stride_of[8];
 } metal_attr_layout;
 
+typedef struct metal_vattr {
+    unsigned format;
+    unsigned long offset;
+    unsigned long buffer;
+} metal_vattr;
+
+typedef struct metal_vlayout {
+    unsigned long stride;
+} metal_vlayout;
+
+typedef struct metal_vdesc {
+    metal_vattr attrs[8];
+    int attr_set[8];
+    metal_vlayout layouts[8];
+    int layout_set[8];
+    unsigned long attr_object[8];
+    unsigned long layout_object[8];
+} metal_vdesc;
+
 static unsigned int g_metal_array_buffer;
+static unsigned int g_metal_buffers[16];
 static metal_resource *g_metal_pipeline;
 
 static void metal_parse_vertex_layout(const char *src, metal_attr_layout *out)
@@ -44,11 +66,48 @@ static void metal_parse_vertex_layout(const char *src, metal_attr_layout *out)
                 int slot = out->count++;
                 out->size[slot] = size;
                 out->offset[slot] = out->stride;
+                out->buf_index[slot] = 0;
+                out->stride_of[slot] = 0;
                 out->stride += size * 4;
             }
         }
         p += 8;
     }
+    for (int i = 0; i < out->count; i++) out->stride_of[i] = out->stride;
+}
+
+static int metal_layout_from_descriptor(metal_vdesc *desc, metal_attr_layout *out)
+{
+    out->count = 0;
+    out->stride = 0;
+    if (!desc) return 0;
+    for (int i = 0; i < 8; i++) {
+        if (!desc->attr_set[i]) continue;
+        metal_vattr *attr = &desc->attrs[i];
+        metal_resource *owned = desc->attr_object[i]
+                                   ? metal_resource_for((void *)desc->attr_object[i], METAL_DESCRIPTOR)
+                                   : NULL;
+        if (owned && owned->second) attr = (metal_vattr *)owned->second;
+        int comps = (attr->format >= 28 && attr->format <= 31) ? (int)(attr->format - 27) : 0;
+        if (comps <= 0) continue;
+        unsigned long b = attr->buffer < 8 ? attr->buffer : 0;
+        unsigned long stride = 0;
+        metal_resource *layout_owned = desc->layout_object[b]
+                                           ? metal_resource_for((void *)desc->layout_object[b], METAL_DESCRIPTOR)
+                                           : NULL;
+        if (layout_owned && layout_owned->second) {
+            stride = ((metal_vlayout *)layout_owned->second)->stride;
+        } else if (desc->layout_set[b]) {
+            stride = desc->layouts[b].stride;
+        }
+        int slot = out->count++;
+        out->size[slot] = comps;
+        out->offset[slot] = (int)attr->offset;
+        out->buf_index[slot] = (int)b;
+        out->stride_of[slot] = (long)stride;
+        if ((int)stride > out->stride) out->stride = (int)stride;
+    }
+    return out->count;
 }
 
 #define METAL_BUFFER 1
@@ -91,7 +150,7 @@ static void metal_backend_reset(void)
     while (metal_resources) {
         metal_resource *next = metal_resources->next;
         free(metal_resources->bytes);
-        free(metal_resources->second);
+        if (metal_resources->kind == METAL_PROGRAM) free(metal_resources->second);
         free(metal_resources);
         metal_resources = next;
     }
@@ -306,7 +365,10 @@ static void *metal_pipeline_new(void *self, const char *sel, void *descriptor, v
     entry->name = program;
     metal_attr_layout *layout = (metal_attr_layout *)calloc(1, sizeof(*layout));
     if (layout) {
-        metal_parse_vertex_layout(vertex, layout);
+        metal_vdesc *vdesc = (metal_vdesc *)source->second;
+        if (metal_layout_from_descriptor(vdesc, layout) <= 0) {
+            metal_parse_vertex_layout(vertex, layout);
+        }
         entry->second = layout;
     }
     return object;
@@ -377,6 +439,7 @@ static void metal_encoder_buffer(void *self, const char *sel, void *buffer, unsi
     metal_resource *entry = buffer ? metal_resource_for(buffer, METAL_BUFFER) : NULL;
     if (!entry || !entry->name || index >= 16) return;
     g_metal_array_buffer = entry->name;
+    if (index < 16) g_metal_buffers[index] = entry->name;
     mg.bind_buffer(MG_ARRAY_BUFFER, entry->name);
     (void)offset;
 }
@@ -409,12 +472,15 @@ static void metal_encoder_draw(void *self, const char *sel, unsigned long type, 
     static const unsigned int primitives[] = {MG_POINTS, MG_LINES, MG_LINE_STRIP, MG_TRIANGLES, MG_TRIANGLE_STRIP};
     unsigned int mode = type < 5 ? primitives[type] : MG_TRIANGLES;
     metal_attr_layout *layout = g_metal_pipeline ? (metal_attr_layout *)g_metal_pipeline->second : NULL;
-    if (layout && layout->count > 0 && g_metal_array_buffer && mg.vertex_attrib_pointer &&
-        mg.enable_vertex_attrib_array) {
-        mg.bind_buffer(MG_ARRAY_BUFFER, g_metal_array_buffer);
+    if (layout && layout->count > 0 && mg.vertex_attrib_pointer && mg.enable_vertex_attrib_array) {
         for (int i = 0; i < layout->count; i++) {
+            unsigned int buffer = g_metal_buffers[layout->buf_index[i] < 16 ? layout->buf_index[i] : 0];
+            if (!buffer) buffer = g_metal_array_buffer;
+            if (!buffer) continue;
+            long stride = layout->stride_of[i] > 0 ? layout->stride_of[i] : layout->stride;
+            mg.bind_buffer(MG_ARRAY_BUFFER, buffer);
             mg.enable_vertex_attrib_array((mg_uint)i);
-            mg.vertex_attrib_pointer((mg_uint)i, layout->size[i], MG_FLOAT, 0, layout->stride,
+            mg.vertex_attrib_pointer((mg_uint)i, layout->size[i], MG_FLOAT, 0, (mg_int)stride,
                                      (const void *)(long)layout->offset[i]);
         }
     }
