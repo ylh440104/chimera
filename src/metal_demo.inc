@@ -53,6 +53,7 @@ static int metal_demo_build(void)
     metal_descriptor_set_fragment_function(descriptor, "", fragment);
     metal_resource *stages = metal_resource_for(descriptor, METAL_DESCRIPTOR);
     DEMO_LOG("demo: glsl %zu bytes", stages ? stages->length : 0);
+    (void)stages;
     g_demo_pipeline = metal_pipeline_new(device, "", descriptor, NULL);
     if (!g_demo_pipeline) {
         DEMO_LOG("demo: pipeline null");
