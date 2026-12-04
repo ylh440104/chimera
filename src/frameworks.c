@@ -11,6 +11,7 @@
 #include <time.h>
 #include <math.h>
 #include "mach_port.inc"
+#include "audio_queue.inc"
 
 static uint64_t g_task_self;
 static uint64_t g_stack_guard;
@@ -582,6 +583,18 @@ static const fw_entry g_fw[] = {
     { "_CGBitmapContextGetAlphaInfo", cg_alpha_info },
     { "_CGBitmapContextGetColorSpace", cg_color_space },
     { "_CGContextDrawImage", CGContextDrawImage_impl },
+    { "_AudioQueueNewOutput", (void *)AudioQueueNewOutput_impl },
+    { "_AudioQueueAllocateBuffer", (void *)AudioQueueAllocateBuffer_impl },
+    { "_AudioQueueAllocateBufferWithPacketDescriptions", (void *)AudioQueueAllocateBuffer_impl },
+    { "_AudioQueueEnqueueBuffer", (void *)AudioQueueEnqueueBuffer_impl },
+    { "_AudioQueueEnqueueBufferWithParameters", (void *)AudioQueueEnqueueBuffer_impl },
+    { "_AudioQueueStart", (void *)AudioQueueStart_impl },
+    { "_AudioQueueStop", (void *)AudioQueueStop_impl },
+    { "_AudioQueueFlush", (void *)AudioQueueFlush_impl },
+    { "_AudioQueueDispose", (void *)AudioQueueDispose_impl },
+    { "_AudioQueueSetProperty", (void *)AudioQueueSetProperty_impl },
+    { "_AudioQueueGetCurrentTime", (void *)AudioQueueGetCurrentTime_impl },
+    { "_AudioQueueOfflineRender", (void *)AudioQueueOfflineRender_impl },
     { "_CGContextFillPath", (void *)CGContextFillPath_impl },
     { "_CGContextStrokePath", (void *)CGContextStrokePath_impl },
     { "_CGContextAddLineToPoint", (void *)CGContextAddLineToPoint_impl },
