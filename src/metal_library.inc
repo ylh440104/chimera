@@ -99,7 +99,11 @@ static void chm_metal_descriptor_stage(void *descriptor, void *function, int is_
     if (!target || !entry || !entry->first) return;
     metal_resource *library = (metal_resource *)entry->first;
     char *error = NULL;
-    char *glsl = chm_air_translate(library->bytes, library->length, (const char *)entry->bytes, NULL, &error);
+    char *glsl = NULL;
+    if (library->length >= 4 && !memcmp(library->bytes, "BC\xc0\xde", 4))
+        glsl = chm_air_translate(library->bytes, library->length, (const char *)entry->bytes, NULL, &error);
+    else
+        glsl = msl_translate((const char *)library->bytes, library->length, (const char *)entry->bytes, &error);
     if (!glsl) {
         if (g_sess) chm_session_log(g_sess, "metal2gl: %s failed: %s", (const char *)entry->bytes, error ? error : "?");
         free(error);

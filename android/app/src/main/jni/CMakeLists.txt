@@ -24,6 +24,7 @@ add_library(chimera SHARED
         ${ROOT}/src/loader.c
         ${ROOT}/src/swift_bridge.c
         ${ROOT}/src/gles_bridge.c
+        ${ROOT}/src/msl.c
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite-amalgamation-3450100/sqlite3.c)
 
 add_library(chimera_crypto STATIC IMPORTED)

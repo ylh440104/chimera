@@ -181,6 +181,7 @@ void *chm_foundation_home_directory(void);
 void *chm_foundation_search_paths(unsigned long dir, unsigned long domains, signed char expand);
 int chm_foundation_isa_is(void *obj, const char *cls_name);
 void *chm_foundation_alloc_obj(const char *cls_name, size_t min);
+char *msl_translate(const char *source, size_t length, const char *entry, char **error);
 int chm_framework_source_kind(void *type);
 void *chm_foundation_string(const char *bytes);
 void *chm_foundation_error(const char *domain, long code, const char *message);
