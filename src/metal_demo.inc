@@ -1,6 +1,12 @@
 #ifndef CHM_METAL_DEMO_INC
 #define CHM_METAL_DEMO_INC
 #include "metal_demo_lib.h"
+#ifdef __ANDROID__
+#include <android/log.h>
+#define DEMO_LOG(...) __android_log_print(ANDROID_LOG_INFO, "chimera", __VA_ARGS__)
+#else
+#define DEMO_LOG(...) ((void)0)
+#endif
 
 static void *g_demo_pipeline;
 static void *g_demo_buffer;
@@ -11,7 +17,10 @@ static int g_demo_failed;
 static void *demo_object(const char *cls, int kind)
 {
     void *object = chm_foundation_alloc_obj(cls, 0);
-    if (!object) return NULL;
+    if (!object) {
+        DEMO_LOG("demo: no class %s", cls);
+        return NULL;
+    }
     if (!metal_resource_make(object, kind)) return NULL;
     return object;
 }
@@ -20,26 +29,35 @@ static int metal_demo_build(void)
 {
     chm_foundation_init(NULL);
     void *device = metal_device_default();
-    if (!device) return 0;
+    if (!device) {
+        DEMO_LOG("demo: no device");
+        return 0;
+    }
     void *library = demo_object("MTLLibrary", METAL_DESCRIPTOR);
     if (!library) return 0;
     chm_metal_library_store(library, k_metal_demo_lib, k_metal_demo_lib_len);
     char *summary = chm_air_probe_library(k_metal_demo_lib, k_metal_demo_lib_len);
-    if (g_sess) chm_session_log(g_sess, "metal demo: %s", summary ? summary : "(no air backend)");
+    DEMO_LOG("demo: lib %s", summary ? summary : "(no air backend)");
     chm_air_free(summary);
     void *vname = chm_foundation_string("vs_main");
     void *fname = chm_foundation_string("fs_main");
     void *vertex = vname ? metal_function_new(library, "", vname) : NULL;
     void *fragment = fname ? metal_function_new(library, "", fname) : NULL;
     if (!vertex || !fragment) {
-        if (g_sess) chm_session_log(g_sess, "metal demo: entry lookup failed");
+        DEMO_LOG("demo: entry lookup failed v=%p f=%p", vertex, fragment);
         return 0;
     }
     void *descriptor = demo_object("MTLRenderPipelineDescriptor", METAL_DESCRIPTOR);
     if (!descriptor) return 0;
     metal_descriptor_set_vertex_function(descriptor, "", vertex);
     metal_descriptor_set_fragment_function(descriptor, "", fragment);
+    metal_resource *stages = metal_resource_for(descriptor, METAL_DESCRIPTOR);
+    DEMO_LOG("demo: glsl %zu bytes", stages ? stages->length : 0);
     g_demo_pipeline = metal_pipeline_new(device, "", descriptor, NULL);
+    if (!g_demo_pipeline) {
+        DEMO_LOG("demo: pipeline null");
+        return 0;
+    }
 
     static const float vertices[] = {
         0.0f, 0.75f, 0.0f, 0.5f, 0.0f,
@@ -47,6 +65,10 @@ static int metal_demo_build(void)
         0.72f, -0.62f, 0.0f, 1.0f, 1.0f,
     };
     g_demo_buffer = metal_buffer_new_bytes(device, "", vertices, sizeof(vertices), 0);
+    if (!g_demo_buffer) {
+        DEMO_LOG("demo: buffer null");
+        return 0;
+    }
 
     void *texture_descriptor = demo_object("MTLTextureDescriptor", METAL_DESCRIPTOR);
     if (texture_descriptor) {
@@ -64,8 +86,11 @@ static int metal_demo_build(void)
             mg.tex_image_2d(MG_TEXTURE_2D, 0, MG_RGBA8, 1, 1, 0, MG_RGBA, MG_UNSIGNED_BYTE, white);
             mg.tex_parameteri(MG_TEXTURE_2D, MG_TEXTURE_MIN_FILTER, MG_LINEAR);
             mg.tex_parameteri(MG_TEXTURE_2D, MG_TEXTURE_MAG_FILTER, MG_LINEAR);
+        } else {
+            DEMO_LOG("demo: texture null");
         }
     }
+    DEMO_LOG("demo: built p=%p b=%p t=%p", g_demo_pipeline, g_demo_buffer, g_demo_texture);
     return g_demo_pipeline && g_demo_buffer && g_demo_texture;
 }
 
@@ -78,10 +103,10 @@ int chm_metal_demo_frame(int width, int height)
         g_demo_ready = metal_demo_build();
         if (!g_demo_ready) {
             g_demo_failed = 1;
-            if (g_sess) chm_session_log(g_sess, "metal demo: pipeline build failed");
+            DEMO_LOG("demo: pipeline build failed");
             return -4;
         }
-        if (g_sess) chm_session_log(g_sess, "metal demo: pipeline ready");
+        DEMO_LOG("demo: pipeline ready");
     }
     chm_metal_drawable_bind();
     mg.clear_color(0.06f, 0.07f, 0.09f, 1.0f);
