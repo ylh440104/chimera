@@ -465,6 +465,55 @@ int chm_session_load(chm_session *s, const char *exe_path)
     return 0;
 }
 
+int chm_session_load_image(chm_session *s, const char *path)
+{
+    uint64_t base = CHM_DYLIB_BASE;
+    uint64_t slide;
+    int idx;
+    int slot;
+    if (!s || !path || !s->prepared) return -1;
+    if (already_loaded(s, path)) return 0;
+    if (s->image_count >= CHM_MAX_IMAGES) {
+        chm_session_log(s, "bundle load: image table full at %s", path);
+        return -1;
+    }
+    for (idx = 0; idx < s->image_count; idx++) {
+        uint64_t span = (s->images[idx].vm_max - s->images[idx].vm_min + CHM_DYLIB_ALIGN - 1) &
+                        ~(CHM_DYLIB_ALIGN - 1);
+        if (!span) span = CHM_DYLIB_ALIGN;
+        base += span;
+    }
+    slot = s->image_count;
+    if (chm_open(&s->images[slot], path)) {
+        chm_session_log(s, "bundle load: open %s failed: %s", path, s->images[slot].error);
+        return -1;
+    }
+    slide = base - s->images[slot].vm_min;
+    if (chm_map(&s->images[slot], slide)) {
+        chm_session_log(s, "bundle load: map %s failed: %s", path, s->images[slot].error);
+        chm_close(&s->images[slot]);
+        return -1;
+    }
+    snprintf(s->image_paths[slot], sizeof(s->image_paths[slot]), "%s", path);
+    s->image_count = slot + 1;
+    collect_exports(s, slot);
+    s->images[slot].resolver = session_resolve;
+    s->images[slot].resolver_context = s;
+    if (chm_bind_image(&s->images[slot]) || chm_protect(&s->images[slot])) {
+        chm_session_log(s, "bundle load: bind %s failed: %s", path, s->images[slot].error);
+        return -1;
+    }
+    chm_session_log(s, "bound[%d]: bind=%u missing=%u rebase=%u exec=%d",
+                    slot, s->images[slot].nfixup_bind, s->images[slot].nfixup_missing,
+                    s->images[slot].nfixup_rebase, s->images[slot].executable);
+    chm_objc_session_scan(s, slot);
+    chm_objc_reconcile_classes(s);
+    chm_objc_index_methods(s);
+    chm_libc_publish_images(s);
+    chm_session_log(s, "loaded image[%d]: %s", slot, path);
+    return slot;
+}
+
 static int setup_env(void)
 {
     char root[1024], path[1280], tmp[1024];

@@ -1,5 +1,7 @@
 typedef struct resource_bundle { void *object; char *path; struct resource_bundle *next; } resource_bundle;
 static resource_bundle *resource_bundles;
+static char *bundle_loaded[32];
+static int bundle_loaded_count;
 static void *bundle_metadata(void *object);
 
 static const char *bundle_directory(void *object)
@@ -41,6 +43,58 @@ static void *bundle_by_identifier(void *cls, const char *sel, void *identifier)
     return NULL;
 }
 
+static char *bundle_executable(void *object)
+{
+    static char path[2048];
+    void *info = bundle_metadata(object);
+    void *name = info ? d_value(info, NULL, fo_string_new("CFBundleExecutable")) : NULL;
+    int n;
+    if (!fo_is_string(name) && !fo_is_cfstring(name)) return NULL;
+    n = snprintf(path, sizeof(path), "%s/%s", bundle_directory(object), fo_bytes(name));
+    if (n < 0 || (size_t)n >= sizeof(path)) return NULL;
+    return path;
+}
+static void *bundle_executable_path(void *self, const char *sel)
+{
+    char *path;
+    (void)sel;
+    path = bundle_executable(self);
+    return path ? chm_foundation_string(path) : NULL;
+}
+static int bundle_is_loaded(void *self, const char *sel)
+{
+    char *path;
+    int i;
+    (void)sel;
+    path = bundle_executable(self);
+    if (!path) return 0;
+    for (i = 0; i < bundle_loaded_count; i++)
+        if (!strcmp(bundle_loaded[i], path)) return 1;
+    return 0;
+}
+static int bundle_load(void *self, const char *sel)
+{
+    chm_session *session = chm_foundation_session();
+    char *path;
+    (void)sel;
+    if (bundle_is_loaded(self, NULL)) return 1;
+    path = bundle_executable(self);
+    if (!path || !session) return 0;
+    if (chm_session_load_image(session, path) < 0) {
+        chm_session_log(session, "bundle: load %s failed", path);
+        return 0;
+    }
+    if (bundle_loaded_count < 32) bundle_loaded[bundle_loaded_count++] = strdup(path);
+    return 1;
+}
+static void *bundle_principal_class(void *self, const char *sel)
+{
+    void *info = bundle_metadata(self);
+    void *name = info ? d_value(info, NULL, fo_string_new("NSPrincipalClass")) : NULL;
+    (void)sel;
+    if (!fo_is_string(name) && !fo_is_cfstring(name)) return NULL;
+    return chm_foundation_lookup_class(fo_bytes(name));
+}
 static void bundles_reset(void)
 {
     while (resource_bundles) { resource_bundle *next = resource_bundles->next; free(resource_bundles->path); free(resource_bundles); resource_bundles = next; }

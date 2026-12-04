@@ -87,6 +87,7 @@ chm_session *chm_session_create(void);
 void chm_session_destroy(chm_session *s);
 void chm_session_log(chm_session *s, const char *fmt, ...);
 int chm_session_load(chm_session *s, const char *exe_path);
+int chm_session_load_image(chm_session *s, const char *path);
 int chm_session_run(chm_session *s, int argc, char **argv);
 void chm_session_report(chm_session *s, char *out, size_t cap);
 
