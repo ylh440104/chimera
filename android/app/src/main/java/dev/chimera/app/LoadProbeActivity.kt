@@ -9,7 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 
 class LoadProbeActivity : AppCompatActivity() {
     private lateinit var log: TextView
-    private val base = "/sdcard/Android/data/dev.chimera.app/files/mv2/Payload/Monument2.app"
+    private val base get() = java.io.File(filesDir, "Payload/Monument2.app").absolutePath
 
     private fun append(text: String) {
         runOnUiThread { log.text = "${log.text}\n$text" }
