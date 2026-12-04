@@ -76,6 +76,68 @@ static void metal_parse_vertex_layout(const char *src, metal_attr_layout *out)
     for (int i = 0; i < out->count; i++) out->stride_of[i] = out->stride;
 }
 
+static unsigned int g_metal_array_buffer;
+static unsigned int g_metal_buffers[16];
+static metal_resource *g_metal_pipeline;
+
+static void metal_parse_vertex_layout(const char *src, metal_attr_layout *out)
+{
+    out->count = 0;
+    out->stride = 0;
+    const char *p = src;
+    while (p && (p = strstr(p, "layout(location")) != NULL) {
+        int loc = -1;
+        char type[32];
+        type[0] = 0;
+        if (sscanf(p, "layout(location = %d) in %31s", &loc, type) == 2 && out->count < 8) {
+            int size = 0;
+            if (strchr(type, 'v')) {
+                const char *digit = strpbrk(type, "234");
+                size = digit ? (*digit - '0') : 0;
+            } else if (strstr(type, "float") || strstr(type, "int") || strstr(type, "uint")) {
+                size = 1;
+            }
+            if (size > 0) {
+                int slot = out->count++;
+                out->size[slot] = size;
+                out->offset[slot] = out->stride;
+                out->buf_index[slot] = 0;
+                out->stride_of[slot] = 0;
+                out->stride += size * 4;
+            }
+        }
+        p += 8;
+    }
+    for (int i = 0; i < out->count; i++) out->stride_of[i] = out->stride;
+}
+
+#define METAL_BUFFER 1
+#define METAL_TEXTURE 2
+#define METAL_PROGRAM 3
+#define METAL_FRAMEBUFFER 4
+#define METAL_DEPTHBUFFER 5
+#define METAL_DESCRIPTOR 6
+
+static metal_resource *metal_resource_for(void *object, int kind)
+{
+    for (metal_resource *entry = metal_resources; entry; entry = entry->next)
+        if (entry->object == object && entry->kind == kind) return entry;
+    return NULL;
+}
+
+static metal_resource *metal_resource_make(void *object, int kind)
+{
+    metal_resource *entry = metal_resource_for(object, kind);
+    if (entry) return entry;
+    entry = calloc(1, sizeof(*entry));
+    if (!entry) return NULL;
+    entry->object = object;
+    entry->kind = kind;
+    entry->next = metal_resources;
+    metal_resources = entry;
+    return entry;
+}
+
 static int metal_layout_from_descriptor(metal_vdesc *desc, metal_attr_layout *out)
 {
     out->count = 0;
@@ -108,33 +170,6 @@ static int metal_layout_from_descriptor(metal_vdesc *desc, metal_attr_layout *ou
         if ((int)stride > out->stride) out->stride = (int)stride;
     }
     return out->count;
-}
-
-#define METAL_BUFFER 1
-#define METAL_TEXTURE 2
-#define METAL_PROGRAM 3
-#define METAL_FRAMEBUFFER 4
-#define METAL_DEPTHBUFFER 5
-#define METAL_DESCRIPTOR 6
-
-static metal_resource *metal_resource_for(void *object, int kind)
-{
-    for (metal_resource *entry = metal_resources; entry; entry = entry->next)
-        if (entry->object == object && entry->kind == kind) return entry;
-    return NULL;
-}
-
-static metal_resource *metal_resource_make(void *object, int kind)
-{
-    metal_resource *entry = metal_resource_for(object, kind);
-    if (entry) return entry;
-    entry = calloc(1, sizeof(*entry));
-    if (!entry) return NULL;
-    entry->object = object;
-    entry->kind = kind;
-    entry->next = metal_resources;
-    metal_resources = entry;
-    return entry;
 }
 
 static void metal_backend_reset(void)
