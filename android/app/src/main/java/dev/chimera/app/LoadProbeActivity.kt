@@ -32,6 +32,7 @@ class LoadProbeActivity : AppCompatActivity() {
         )
         root.addView(ScrollView(this).apply { addView(log) }, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        probe()
     }
 
     private fun probe() {
