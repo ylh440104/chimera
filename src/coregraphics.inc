@@ -479,13 +479,13 @@ typedef struct {
     cg_stop stops[16];
 } cg_gradient;
 
-typedef struct cg_point {
+typedef struct cg_xy {
     double x;
     double y;
-} cg_point;
+} cg_xy;
 
 typedef struct cg_path_state {
-    cg_point points[2048];
+    cg_xy points[2048];
     int count;
 } cg_path_state;
 
@@ -519,7 +519,7 @@ static void cg_write_pixel(cg_bitmap *context, int x, int y, const double rgba[4
     cg_pixel_write(context, (size_t)x, row, blended);
 }
 
-static void cg_fill_points(cg_bitmap *context, const cg_point *points, int count, const double rgba[4])
+static void cg_fill_points(cg_bitmap *context, const cg_xy *points, int count, const double rgba[4])
 {
     if (!context || count < 3) return;
     double top = points[0].y, bottom = points[0].y;
@@ -537,8 +537,8 @@ static void cg_fill_points(cg_bitmap *context, const cg_point *points, int count
         int found = 0;
         double crossings[256];
         for (int i = 0; i < count && found < 256; i++) {
-            cg_point a = points[i];
-            cg_point b = points[(i + 1) % count];
+            cg_xy a = points[i];
+            cg_xy b = points[(i + 1) % count];
             if (a.y == b.y) continue;
             if ((scan >= a.y && scan < b.y) || (scan >= b.y && scan < a.y)) {
                 crossings[found++] = a.x + (scan - a.y) / (b.y - a.y) * (b.x - a.x);
@@ -564,7 +564,7 @@ static void cg_fill_points(cg_bitmap *context, const cg_point *points, int count
     }
 }
 
-static void cg_stroke_segment(cg_bitmap *context, cg_point a, cg_point b, double width, const double rgba[4])
+static void cg_stroke_segment(cg_bitmap *context, cg_xy a, cg_xy b, double width, const double rgba[4])
 {
     double radius = width * 0.5;
     if (radius < 0.5) radius = 0.5;
@@ -755,8 +755,8 @@ static void cg_gradient_color(cg_gradient *gradient, double t, double out[4])
     for (int i = 0; i < 4; i++) out[i] = gradient->stops[gradient->count - 1].rgba[i];
 }
 
-static void CGContextDrawRadialGradient_impl(void *context_pointer, void *gradient_pointer, cg_point start_center,
-                                             double start_radius, cg_point end_center, double end_radius,
+static void CGContextDrawRadialGradient_impl(void *context_pointer, void *gradient_pointer, cg_xy start_center,
+                                             double start_radius, cg_xy end_center, double end_radius,
                                              unsigned long options)
 {
     cg_bitmap *context = (cg_bitmap *)cg_find(context_pointer, CG_CONTEXT);
