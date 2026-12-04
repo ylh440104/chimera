@@ -1,6 +1,7 @@
 #include "chm_session.h"
 #include "chm_scene.h"
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -471,6 +472,47 @@ static void *metal_copy_devices(void)
     return chm_metal_copy_devices();
 }
 
+static int chm_cond_timedwait_relative(pthread_cond_t *cond, pthread_mutex_t *mutex,
+                                       const struct timespec *relative)
+{
+    struct timespec absolute;
+    if (!relative) return pthread_cond_wait(cond, mutex);
+    clock_gettime(CLOCK_REALTIME, &absolute);
+    absolute.tv_sec += relative->tv_sec;
+    absolute.tv_nsec += relative->tv_nsec;
+    if (absolute.tv_nsec >= 1000000000L) {
+        absolute.tv_sec += 1;
+        absolute.tv_nsec -= 1000000000L;
+    }
+    return pthread_cond_timedwait(cond, mutex, &absolute);
+}
+
+static uint64_t chm_absolute_time(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;
+}
+
+static int chm_timebase_info(void *info)
+{
+    uint32_t *fields = info;
+    if (!fields) return 1;
+    fields[0] = 1;
+    fields[1] = 1;
+    return 0;
+}
+
+static unsigned chm_host_self(void)
+{
+    return 1;
+}
+
+static unsigned chm_thread_self(void)
+{
+    return (unsigned)pthread_self();
+}
+
 static const fw_entry g_fw[] = {
     { "_CFCopyHomeDirectoryURLForUser", (void *)CFCopyHomeDirectoryURLForUser_impl },
     { "_CFCopySystemVersionDictionary", (void *)CFCopySystemVersionDictionary_impl },
@@ -594,6 +636,11 @@ static const fw_entry g_fw[] = {
     { "_UIApplicationMain", (void *)UIApplicationMain_impl },
     { "_CAFrameRateRangeMake", (void *)CAFrameRateRangeMake_impl },
     { "_AFNetworkingOperationFailingURLResponseDataErrorKey", &g_af_key },
+    { "_pthread_cond_timedwait_relative_np", (void *)chm_cond_timedwait_relative },
+    { "_mach_absolute_time", (void *)chm_absolute_time },
+    { "_mach_timebase_info", (void *)chm_timebase_info },
+    { "_mach_host_self", (void *)chm_host_self },
+    { "_mach_thread_self", (void *)chm_thread_self },
     { NULL, NULL }
 };
 
@@ -657,6 +704,8 @@ static void *chm_host_symbol(const char *name)
     symbol = name + 1;
     if (!strncmp(symbol, "sqlite3_", 8)) {
         if (!sqlite_lib) sqlite_lib = dlopen("libsqlite.so", RTLD_NOW | RTLD_GLOBAL);
+        if (!sqlite_lib) sqlite_lib = dlopen("/system/lib64/libsqlite.so", RTLD_NOW | RTLD_GLOBAL);
+        if (!sqlite_lib) sqlite_lib = dlopen("/system/lib/libsqlite.so", RTLD_NOW | RTLD_GLOBAL);
         return sqlite_lib ? dlsym(sqlite_lib, symbol) : NULL;
     }
     if (!strncmp(symbol, "zlib", 4) || !strncmp(symbol, "inflate", 7) ||
@@ -664,8 +713,13 @@ static void *chm_host_symbol(const char *name)
         !strncmp(symbol, "uncompress", 10) || !strncmp(symbol, "crc32", 5) ||
         !strncmp(symbol, "adler32", 7)) {
         if (!zlib_lib) zlib_lib = dlopen("libz.so", RTLD_NOW | RTLD_GLOBAL);
+        if (!zlib_lib) zlib_lib = dlopen("/system/lib64/libz.so", RTLD_NOW | RTLD_GLOBAL);
         return zlib_lib ? dlsym(zlib_lib, symbol) : NULL;
     }
+    if (!strncmp(symbol, "pthread_", 8) || !strncmp(symbol, "sem_", 4) ||
+        !strncmp(symbol, "posix_", 6) || !strncmp(symbol, "gettimeofday", 12) ||
+        !strncmp(symbol, "clock_gettime", 13) || !strncmp(symbol, "clock_getres", 12))
+        return dlsym(RTLD_DEFAULT, symbol);
     return NULL;
 }
 
