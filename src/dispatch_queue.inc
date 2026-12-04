@@ -3,6 +3,8 @@
 #include <time.h>
 #include <limits.h>
 
+void *chm_dispatch_extra_lookup(const char *name);
+void queue_note_label(void *queue, const char *label);
 typedef struct { int done; } queue_waiter;
 typedef struct {
     void *block;
@@ -269,6 +271,7 @@ static void *queue_create(const char *label, void *attribute)
     queue_object *q = calloc(1, sizeof(*q));
     if (q) {
         q->concurrent = attribute == &concurrent_attribute;
+        queue_note_label(q, label);
         pthread_mutex_lock(&queue_lock); q->next = extra_queues; extra_queues = q; pthread_mutex_unlock(&queue_lock);
     }
     return q;
@@ -379,5 +382,5 @@ void *chm_dispatch_lookup(const char *name)
         {"__dispatch_queue_attr_concurrent", &concurrent_attribute}, {NULL, NULL}
     };
     for (int i = 0; name && entries[i].name; i++) if (!strcmp(name, entries[i].name)) return entries[i].address;
-    return NULL;
+    return chm_dispatch_extra_lookup(name);
 }

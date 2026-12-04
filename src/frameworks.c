@@ -728,6 +728,14 @@ static void *chm_open_host_library(const char *path)
     return handle;
 }
 
+int chm_framework_source_kind(void *type)
+{
+    if (type == &g_dst_timer) return 2;
+    if (type == &g_dst_vnode) return 3;
+    if (type == &g_dst_write) return 1;
+    return 0;
+}
+
 static void *chm_host_symbol(const char *name)
 {
     static void *sqlite_lib;
