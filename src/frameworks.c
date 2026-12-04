@@ -783,6 +783,28 @@ static void *chm_host_symbol(const char *name)
         if (!zlib_lib) zlib_lib = dlopen("/system/lib64/libz.so", RTLD_NOW | RTLD_GLOBAL);
         return zlib_lib ? dlsym(zlib_lib, symbol) : NULL;
     }
+    if (!strncmp(name, "__Z", 3)) {
+        char mapped[512];
+        size_t out = 0;
+        const char *scan = name + 3;
+        mapped[out++] = '_';
+        mapped[out++] = 'Z';
+        while (*scan && out + 10 < sizeof(mapped)) {
+            if (!strncmp(scan, "St3__1", 6)) {
+                memcpy(mapped + out, "St6__ndk1", 9);
+                out += 9;
+                scan += 6;
+                continue;
+            }
+            mapped[out++] = *scan++;
+        }
+        mapped[out] = 0;
+        void *symbol_address = dlsym(RTLD_DEFAULT, mapped);
+        if (!symbol_address) symbol_address = dlsym(RTLD_DEFAULT, name + 1);
+        if (symbol_address) return symbol_address;
+    }
+    if (!strcmp(symbol, "longjmp") || !strcmp(symbol, "setjmp"))
+        return dlsym(RTLD_DEFAULT, symbol);
     if (!strncmp(symbol, "pthread_", 8) || !strncmp(symbol, "sem_", 4) ||
         !strncmp(symbol, "posix_", 6) || !strncmp(symbol, "gettimeofday", 12) ||
         !strncmp(symbol, "clock_gettime", 13) || !strncmp(symbol, "clock_getres", 12))
