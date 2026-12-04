@@ -13,6 +13,7 @@
 #include "mach_port.inc"
 #include "audio_queue.inc"
 #include "audio_unit.inc"
+#include "commoncrypto.inc"
 
 static uint64_t g_task_self;
 static uint64_t g_stack_guard;
@@ -584,6 +585,28 @@ static const fw_entry g_fw[] = {
     { "_CGBitmapContextGetAlphaInfo", cg_alpha_info },
     { "_CGBitmapContextGetColorSpace", cg_color_space },
     { "_CGContextDrawImage", CGContextDrawImage_impl },
+    { "_CCCrypt", (void *)CCCrypt_impl },
+    { "_CCHmac", (void *)CCHmac_impl },
+    { "_CC_MD4", (void *)CC_MD4_impl },
+    { "_CC_MD5", (void *)CC_MD5_impl },
+    { "_CC_MD5_Init", (void *)CC_MD5_Init_impl },
+    { "_CC_MD5_Update", (void *)CC_MD5_Update_impl },
+    { "_CC_MD5_Final", (void *)CC_MD5_Final_impl },
+    { "_CC_SHA1_Init", (void *)CC_SHA1_Init_impl },
+    { "_CC_SHA1_Update", (void *)CC_SHA1_Update_impl },
+    { "_CC_SHA1_Final", (void *)CC_SHA1_Final_impl },
+    { "_CC_SHA224", (void *)CC_SHA224_impl },
+    { "_CC_SHA256", (void *)CC_SHA256_impl },
+    { "_CC_SHA384", (void *)CC_SHA384_impl },
+    { "_CC_SHA512", (void *)CC_SHA512_impl },
+    { "_CFHostCreateWithName", (void *)CFHostCreateWithName_impl },
+    { "_CFHostStartInfoResolution", (void *)CFHostStartInfoResolution_impl },
+    { "_CFHostSetClient", (void *)CFHostSetClient_impl },
+    { "_CFHostScheduleWithRunLoop", (void *)CFHostScheduleWithRunLoop_impl },
+    { "_CFHostUnscheduleFromRunLoop", (void *)CFHostUnscheduleFromRunLoop_impl },
+    { "_CFHostGetAddressing", (void *)CFHostGetAddressing_impl },
+    { "_CFNetworkCopySystemProxySettings", (void *)CFNetworkCopySystemProxySettings_impl },
+    { "_CFMakeCollectable", (void *)CFMakeCollectable_impl },
     { "_AudioComponentFindNext", (void *)AudioComponentFindNext_impl },
     { "_AudioComponentInstanceNew", (void *)AudioComponentInstanceNew_impl },
     { "_AudioComponentInstanceDispose", (void *)AudioComponentInstanceDispose_impl },
