@@ -1,6 +1,8 @@
 #ifndef CHM_METAL_DEMO_INC
 #define CHM_METAL_DEMO_INC
 #include "metal_demo_lib.h"
+#include <stdarg.h>
+#include <stdio.h>
 static char g_demo_text[512];
 
 static void demo_note(const char *fmt, ...)
