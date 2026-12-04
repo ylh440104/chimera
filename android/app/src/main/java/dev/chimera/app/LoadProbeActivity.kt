@@ -13,6 +13,11 @@ class LoadProbeActivity : AppCompatActivity() {
 
     private fun append(text: String) {
         runOnUiThread { log.text = "${log.text}\n$text" }
+        try {
+            java.io.File(filesDir, "probe.log").appendText("$text\n")
+        } catch (e: Throwable) {
+            log.post { log.text = "${log.text}\nlog write failed: ${e.message}" }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
