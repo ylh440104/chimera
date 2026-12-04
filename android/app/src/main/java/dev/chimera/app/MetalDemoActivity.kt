@@ -25,7 +25,7 @@ class MetalDemoActivity : AppCompatActivity() {
             val rc = Native.metalTriangle(surface.width, surface.height)
             if (rc != 0) {
                 runOnUiThread {
-                    if (status.text.isEmpty()) status.text = "metal demo rc=$rc"
+                    if (status.text.isEmpty()) status.text = "metal demo rc=$rc\n" + Native.metalLog()
                 }
             }
         }

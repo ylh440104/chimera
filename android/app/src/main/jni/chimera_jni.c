@@ -85,7 +85,11 @@ JNIEXPORT jint JNICALL Java_dev_chimera_app_Native_metalTriangle(JNIEnv *env, jc
     (void)cls;
     return chm_metal_demo_frame((int)width, (int)height);
 }
-
+JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_metalLog(JNIEnv *env, jclass cls)
+{
+    (void)cls;
+    return (*env)->NewStringUTF(env, chm_metal_demo_log());
+}
 JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_run(JNIEnv *env, jclass cls)
 {
     char out[16384];

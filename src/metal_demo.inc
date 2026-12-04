@@ -1,12 +1,27 @@
 #ifndef CHM_METAL_DEMO_INC
 #define CHM_METAL_DEMO_INC
 #include "metal_demo_lib.h"
-#ifdef __ANDROID__
-#include <android/log.h>
-#define DEMO_LOG(...) __android_log_print(ANDROID_LOG_INFO, "chimera", __VA_ARGS__)
-#else
-#define DEMO_LOG(...) ((void)0)
-#endif
+static char g_demo_text[512];
+
+static void demo_note(const char *fmt, ...)
+{
+    size_t used = strlen(g_demo_text);
+    if (used + 2 >= sizeof(g_demo_text)) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(g_demo_text + used, sizeof(g_demo_text) - used - 2, fmt, ap);
+    va_end(ap);
+    size_t len = strlen(g_demo_text);
+    g_demo_text[len] = '\n';
+    g_demo_text[len + 1] = 0;
+}
+
+const char *chm_metal_demo_log(void)
+{
+    return g_demo_text;
+}
+
+#define DEMO_LOG(...) demo_note(__VA_ARGS__)
 
 static void *g_demo_pipeline;
 static void *g_demo_buffer;
@@ -37,7 +52,7 @@ static int metal_demo_build(void)
     if (!library) return 0;
     chm_metal_library_store(library, k_metal_demo_lib, k_metal_demo_lib_len);
     char *summary = chm_air_probe_library(k_metal_demo_lib, k_metal_demo_lib_len);
-    DEMO_LOG("demo: lib %s", summary ? summary : "(no air backend)");
+    DEMO_LOG("lib %s", summary ? summary : "(no air backend)");
     chm_air_free(summary);
     void *vname = chm_foundation_string("vs_main");
     void *fname = chm_foundation_string("fs_main");
@@ -52,8 +67,7 @@ static int metal_demo_build(void)
     metal_descriptor_set_vertex_function(descriptor, "", vertex);
     metal_descriptor_set_fragment_function(descriptor, "", fragment);
     metal_resource *stages = metal_resource_for(descriptor, METAL_DESCRIPTOR);
-    DEMO_LOG("demo: glsl %zu bytes", stages ? stages->length : 0);
-    (void)stages;
+    DEMO_LOG("glsl %zu bytes", stages ? stages->length : 0);
     g_demo_pipeline = metal_pipeline_new(device, "", descriptor, NULL);
     if (!g_demo_pipeline) {
         DEMO_LOG("demo: pipeline null");
@@ -91,7 +105,7 @@ static int metal_demo_build(void)
             DEMO_LOG("demo: texture null");
         }
     }
-    DEMO_LOG("demo: built p=%p b=%p t=%p", g_demo_pipeline, g_demo_buffer, g_demo_texture);
+    DEMO_LOG("built p=%d b=%d t=%d", g_demo_pipeline != NULL, g_demo_buffer != NULL, g_demo_texture != NULL);
     return g_demo_pipeline && g_demo_buffer && g_demo_texture;
 }
 
