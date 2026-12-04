@@ -736,6 +736,8 @@ static void *chm_host_symbol(const char *name)
     if (!name || name[0] != '_') return NULL;
     symbol = name + 1;
     if (!strncmp(symbol, "sqlite3_", 8)) {
+        void *local = dlsym(RTLD_DEFAULT, symbol);
+        if (local) return local;
         if (!sqlite_lib) sqlite_lib = dlopen("libsqlite.so", RTLD_NOW | RTLD_GLOBAL);
         if (!sqlite_lib) sqlite_lib = chm_open_host_library("/system/lib64/libsqlite.so");
         if (!sqlite_lib) sqlite_lib = chm_open_host_library("/system/lib/libsqlite.so");
