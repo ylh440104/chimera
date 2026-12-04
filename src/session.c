@@ -547,7 +547,7 @@ void chm_session_report(chm_session *s, char *out, size_t cap)
     if (s->missing_count > 0) {
         size_t used = strlen(out);
         snprintf(out + used, cap - used, "missing distinct=%d:", s->missing_count);
-        for (int i = 0; i < s->missing_count && i < 12; i++) {
+        for (int i = 0; i < s->missing_count; i++) {
             used = strlen(out);
             snprintf(out + used, cap - used, " %s", s->missing[i].name);
         }

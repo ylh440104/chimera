@@ -24,7 +24,7 @@ JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_load(JNIEnv *env, jclass c
 {
     const char *p;
     const char *root;
-    char out[16384];
+    char out[131072];
 
     (void)cls;
     if (!path || !sandbox)
@@ -92,7 +92,7 @@ JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_metalLog(JNIEnv *env, jcla
 }
 JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_run(JNIEnv *env, jclass cls)
 {
-    char out[16384];
+    char out[131072];
 
     (void)cls;
     if (!g_session)
@@ -116,7 +116,7 @@ JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_run(JNIEnv *env, jclass cl
 
 JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_report(JNIEnv *env, jclass cls)
 {
-    char out[16384];
+    char out[131072];
 
     (void)cls;
     if (!g_session)
