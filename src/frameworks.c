@@ -522,6 +522,18 @@ static unsigned chm_thread_self(void)
     return (unsigned)pthread_self();
 }
 
+static void *objc_getProtocol_impl(const char *name)
+{
+    static char protocol_token;
+    (void)name;
+    return &protocol_token;
+}
+
+static void *object_get_indexed_ivars_impl(void *object)
+{
+    return object ? (char *)object + 16 : NULL;
+}
+
 static const fw_entry g_fw[] = {
     { "_CFCopyHomeDirectoryURLForUser", (void *)CFCopyHomeDirectoryURLForUser_impl },
     { "_CFCopySystemVersionDictionary", (void *)CFCopySystemVersionDictionary_impl },
@@ -810,18 +822,6 @@ static void *chm_open_host_library(const char *path)
     handle = open_ext(path, RTLD_NOW | RTLD_GLOBAL, &info);
     close(fd);
     return handle;
-}
-
-static void *objc_getProtocol_impl(const char *name)
-{
-    static char protocol_token;
-    (void)name;
-    return &protocol_token;
-}
-
-static void *object_get_indexed_ivars_impl(void *object)
-{
-    return object ? (char *)object + 16 : NULL;
 }
 
 int chm_framework_source_kind(void *type)
