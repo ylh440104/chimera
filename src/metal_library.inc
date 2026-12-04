@@ -1,3 +1,4 @@
+#include "msl.c"
 #ifndef CHM_METAL_LIBRARY_INC
 #define CHM_METAL_LIBRARY_INC
 
