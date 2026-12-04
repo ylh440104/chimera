@@ -2,7 +2,6 @@
 #include "chm_scene.h"
 #include <dlfcn.h>
 #include <fcntl.h>
-#include <android/dlext.h>
 #include <pthread.h>
 #include <unistd.h>
 #include <stdint.h>
@@ -698,16 +697,33 @@ static const fw_entry g_data[] = {
     { NULL, NULL }
 };
 
+typedef struct chm_dlextinfo {
+    uint64_t flags;
+    void *reserved_addr;
+    size_t reserved_size;
+    int relro_fd;
+    int library_fd;
+    int64_t library_fd_offset;
+    void *library_namespace;
+} chm_dlextinfo;
+
 static void *chm_open_host_library(const char *path)
 {
-    struct android_dlextinfo info;
+    typedef void *(*dlopen_ext_fn)(const char *, int, const chm_dlextinfo *);
+    static dlopen_ext_fn open_ext;
+    chm_dlextinfo info;
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     void *handle;
     if (fd < 0) return NULL;
+    if (!open_ext) open_ext = (dlopen_ext_fn)dlsym(RTLD_DEFAULT, "android_dlopen_ext");
+    if (!open_ext) {
+        close(fd);
+        return NULL;
+    }
     memset(&info, 0, sizeof(info));
-    info.flags = ANDROID_DLEXT_USE_LIBRARY_FD;
+    info.flags = 0x10;
     info.library_fd = fd;
-    handle = android_dlopen_ext(path, RTLD_NOW | RTLD_GLOBAL, &info);
+    handle = open_ext(path, RTLD_NOW | RTLD_GLOBAL, &info);
     close(fd);
     return handle;
 }
