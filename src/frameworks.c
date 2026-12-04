@@ -1,7 +1,10 @@
 #include "chm_session.h"
 #include "chm_scene.h"
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <android/dlext.h>
 #include <pthread.h>
+#include <unistd.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -695,6 +698,20 @@ static const fw_entry g_data[] = {
     { NULL, NULL }
 };
 
+static void *chm_open_host_library(const char *path)
+{
+    struct android_dlextinfo info;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    void *handle;
+    if (fd < 0) return NULL;
+    memset(&info, 0, sizeof(info));
+    info.flags = ANDROID_DLEXT_USE_LIBRARY_FD;
+    info.library_fd = fd;
+    handle = android_dlopen_ext(path, RTLD_NOW | RTLD_GLOBAL, &info);
+    close(fd);
+    return handle;
+}
+
 static void *chm_host_symbol(const char *name)
 {
     static void *sqlite_lib;
@@ -704,8 +721,8 @@ static void *chm_host_symbol(const char *name)
     symbol = name + 1;
     if (!strncmp(symbol, "sqlite3_", 8)) {
         if (!sqlite_lib) sqlite_lib = dlopen("libsqlite.so", RTLD_NOW | RTLD_GLOBAL);
-        if (!sqlite_lib) sqlite_lib = dlopen("/system/lib64/libsqlite.so", RTLD_NOW | RTLD_GLOBAL);
-        if (!sqlite_lib) sqlite_lib = dlopen("/system/lib/libsqlite.so", RTLD_NOW | RTLD_GLOBAL);
+        if (!sqlite_lib) sqlite_lib = chm_open_host_library("/system/lib64/libsqlite.so");
+        if (!sqlite_lib) sqlite_lib = chm_open_host_library("/system/lib/libsqlite.so");
         return sqlite_lib ? dlsym(sqlite_lib, symbol) : NULL;
     }
     if (!strncmp(symbol, "zlib", 4) || !strncmp(symbol, "inflate", 7) ||
