@@ -184,6 +184,7 @@ static int AudioUnitRender_impl(void *instance, unsigned *flags, unsigned bus, u
 {
     audio_unit_object *u = audio_unit_find(instance);
     (void)timestamp;
+    (void)bus;
     if (!u || !buffer_list) return -50;
     unsigned char *list = buffer_list;
     uint32_t count = 0;
