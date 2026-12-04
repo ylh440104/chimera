@@ -507,5 +507,5 @@ static void *cf_host_addressing(void *host, signed char *resolved)
 
 static void *cf_proxy_settings(void)
 {
-    return fo_dictionary_new();
+    return fo_dict_new();
 }
