@@ -10,6 +10,7 @@
 #include <string.h>
 #include <time.h>
 #include <math.h>
+#include "mach_port.inc"
 
 static uint64_t g_task_self;
 static uint64_t g_stack_guard;
@@ -643,6 +644,14 @@ static const fw_entry g_fw[] = {
     { "_mach_timebase_info", (void *)chm_timebase_info },
     { "_mach_host_self", (void *)chm_host_self },
     { "_mach_thread_self", (void *)chm_thread_self },
+    { "_mach_port_allocate", (void *)chm_mach_port_allocate },
+    { "_mach_port_deallocate", (void *)chm_mach_port_deallocate },
+    { "_mach_port_insert_right", (void *)chm_mach_port_insert_right },
+    { "_mach_port_mod_refs", (void *)chm_mach_port_mod_refs },
+    { "_mach_port_move_member", (void *)chm_mach_port_move_member },
+    { "_mach_port_request_notification", (void *)chm_mach_port_request_notification },
+    { "_mach_make_memory_entry_64", (void *)chm_mach_make_memory_entry_64 },
+    { "_mach_msg", (void *)chm_mach_msg },
     { NULL, NULL }
 };
 
