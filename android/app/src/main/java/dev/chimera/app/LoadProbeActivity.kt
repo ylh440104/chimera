@@ -1,0 +1,59 @@
+package dev.chimera.app
+
+import android.os.Bundle
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+
+class LoadProbeActivity : AppCompatActivity() {
+    private lateinit var log: TextView
+    private val base = "/sdcard/Android/data/dev.chimera.app/files/mv2/Payload/Monument2.app"
+
+    private fun append(text: String) {
+        runOnUiThread { log.text = "${log.text}\n$text" }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        log = TextView(this).apply {
+            text = "probe: $base"
+            setTextColor(0xffffffff.toInt())
+            textSize = 11f
+        }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(
+            Button(this).apply {
+                text = "load Monument2"
+                setOnClickListener { probe() }
+            },
+            LinearLayout.LayoutParams(-1, -2)
+        )
+        root.addView(ScrollView(this).apply { addView(log) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+    }
+
+    private fun probe() {
+        val executable = "$base/Monument2"
+        val sandbox = java.io.File(filesDir, "mv2-sandbox")
+        append("sandbox ${sandbox.absolutePath} ${sandbox.isDirectory || sandbox.mkdirs()}")
+        Native.executor.execute {
+            val started = System.currentTimeMillis()
+            try {
+                append("load start")
+                val report = Native.load(executable, sandbox.absolutePath, 720, 1600)
+                append("report: $report")
+                append("ready: ${Native.ready()}  (${System.currentTimeMillis() - started} ms)")
+                if (Native.ready()) {
+                    append("run start")
+                    val result = Native.run()
+                    append("run: $result")
+                }
+                append(Native.report())
+            } catch (e: Throwable) {
+                append("exception: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+    }
+}

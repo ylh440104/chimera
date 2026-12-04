@@ -31,6 +31,10 @@
             android:name=".MetalDemoActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity
+            android:name=".LoadProbeActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 
 </manifest>
