@@ -69,7 +69,7 @@ static void *metal_function_new(void *self, const char *sel, void *name)
     if (!library || !library->bytes) return NULL;
     const void *raw = NULL;
     size_t raw_len = 0;
-    if (!chm_foundation_data_bytes(name, &raw, &raw_len) || !raw || !raw_len) return NULL;
+    if (!chm_foundation_string_bytes(name, &raw, &raw_len) || !raw || !raw_len) return NULL;
     char *entry = (char *)malloc(raw_len + 1);
     if (!entry) return NULL;
     memcpy(entry, raw, raw_len);

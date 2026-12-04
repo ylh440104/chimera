@@ -184,6 +184,7 @@ void *chm_foundation_string(const char *bytes);
 void *chm_foundation_error(const char *domain, long code, const char *message);
 void *chm_foundation_constant(const char *symbol);
 int chm_foundation_data_bytes(void *object, const void **bytes, size_t *length);
+int chm_foundation_string_bytes(void *object, const void **bytes, size_t *length);
 void *chm_foundation_data(const void *bytes, size_t length);
 void *chm_foundation_cf_lookup(const char *symbol);
 void *chm_foundation_cf_retain(void *object);

@@ -122,6 +122,18 @@ int chm_foundation_data_bytes(void *object, const void **bytes, size_t *length)
     return 1;
 }
 
+int chm_foundation_string_bytes(void *object, const void **bytes, size_t *length)
+{
+    if (!bytes || !length) return 0;
+    if (fo_is_string(object) || fo_is_cfstring(object)) {
+        const char *text = (const char *)fo_bytes(object);
+        if (!text) return 0;
+        *bytes = text;
+        *length = strlen(text);
+        return 1;
+    }
+    return chm_foundation_data_bytes(object, bytes, length);
+}
 void *chm_foundation_data(const void *bytes, size_t length)
 {
     if (length > 256 * 1024 * 1024 || (!bytes && length)) return NULL;
