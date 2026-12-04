@@ -8,6 +8,7 @@ typedef struct audio_unit_object {
     int running;
     pthread_t thread;
     pthread_mutex_t lock;
+    pthread_cond_t wake;
     int stopping;
     struct audio_unit_object *next;
 } audio_unit_object;
