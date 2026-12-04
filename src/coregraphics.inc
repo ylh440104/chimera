@@ -784,3 +784,36 @@ static void CGContextDrawRadialGradient_impl(void *context_pointer, void *gradie
         cg_write_pixel(context, x, y, color);
     }
 }
+static void CGContextFillPath_impl(void *context_pointer)
+{
+    cg_bitmap *context = (cg_bitmap *)cg_find(context_pointer, CG_CONTEXT);
+    cg_paint *paint = cg_paint_for(context_pointer);
+    if (!context || !paint || cg_path.count < 3) return;
+    cg_fill_points(context, cg_path.points, cg_path.count, paint->fill);
+    cg_path.count = 0;
+}
+
+static void CGContextStrokePath_impl(void *context_pointer)
+{
+    cg_bitmap *context = (cg_bitmap *)cg_find(context_pointer, CG_CONTEXT);
+    cg_paint *paint = cg_paint_for(context_pointer);
+    if (!context || !paint || cg_path.count < 2) return;
+    double width = paint->width > 0 ? paint->width : 1;
+    for (int i = 0; i < cg_path.count; i++)
+        cg_stroke_segment(context, cg_path.points[i], cg_path.points[(i + 1) % cg_path.count], width, paint->stroke);
+    cg_path.count = 0;
+}
+
+static void CGContextAddLineToPoint_impl(void *context_pointer, double x, double y)
+{
+    if (!cg_find(context_pointer, CG_CONTEXT) || cg_path.count >= 2048) return;
+    cg_path.points[cg_path.count].x = x;
+    cg_path.points[cg_path.count].y = y;
+    cg_path.count++;
+}
+
+static void CGContextBeginPath_impl(void *context_pointer)
+{
+    if (!cg_find(context_pointer, CG_CONTEXT)) return;
+    cg_path.count = 0;
+}
