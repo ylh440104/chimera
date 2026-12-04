@@ -74,7 +74,15 @@ static int constant_symbol_candidate(const char *name)
         "Source", "Level", "Control", "Category", "Action", "Event", "Class", "Error",
         "Value", "Default", "Const", "String", "Number", "Date", "URL", "Path", "Version"
     };
+    static const char *prefixes[] = {
+        "AV", "CT", "AS", "GC", "MK", "CL", "PH", "SF", "HK", "NE", "CN", "MP", "SC", "SK", "WK", "CM", "CV", "MT", "AU", "CA"
+    };
     if (name[0] == 'k' && (name[1] == '_' || (name[1] >= 'A' && name[1] <= 'Z'))) return 1;
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(*prefixes); i++) {
+        size_t length = strlen(prefixes[i]);
+        if (strncmp(name, prefixes[i], length)) continue;
+        if (name[length] >= 'A' && name[length] <= 'Z') return 1;
+    }
     for (size_t i = 0; i < sizeof(markers) / sizeof(*markers); i++)
         if (strstr(name, markers[i])) return 1;
     return 0;
