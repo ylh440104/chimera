@@ -11,6 +11,18 @@
 static uint64_t g_task_self;
 static uint64_t g_stack_guard;
 uint64_t g_stdout_obj;
+static uint64_t g_stdin_obj;
+static unsigned char g_in6_any[16];
+static unsigned char g_in6_loopback[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+static uint32_t g_vm_page_size = 16384;
+static uint32_t g_vm_page_mask = 16383;
+static uint64_t g_ndr_record;
+static uint64_t g_fenv_default = UINT64_C(0xffffffffffffffff);
+static uint32_t g_rune_locale[264];
+static uint64_t g_dst_read;
+static uint64_t g_dst_write;
+static uint64_t g_dst_timer;
+static uint64_t g_dst_vnode;
 uint64_t g_stderr_obj;
 static uint64_t g_environ_ptr;
 static uint64_t g_empty_array;
@@ -593,6 +605,18 @@ static const fw_entry g_data[] = {
     { "___stack_chk_guard", &g_stack_guard },
     { "___stdoutp", &g_stdout_obj },
     { "___stderrp", &g_stderr_obj },
+    { "___stdinp", &g_stdin_obj },
+    { "_in6addr_any", g_in6_any },
+    { "_in6addr_loopback", g_in6_loopback },
+    { "_vm_page_size", &g_vm_page_size },
+    { "_vm_page_mask", &g_vm_page_mask },
+    { "_NDR_record", &g_ndr_record },
+    { "__FE_DFL_ENV", &g_fenv_default },
+    { "__DefaultRuneLocale", g_rune_locale },
+    { "__dispatch_source_type_read", &g_dst_read },
+    { "__dispatch_source_type_write", &g_dst_write },
+    { "__dispatch_source_type_timer", &g_dst_timer },
+    { "__dispatch_source_type_vnode", &g_dst_vnode },
     { "_environ", &g_environ_ptr },
     { "___NSArray0__", &g_empty_array },
     { "___NSDictionary0__", &g_empty_dictionary },
