@@ -62,7 +62,7 @@ typedef struct {
     char value_text[96];
 } dynamic_constant;
 
-#define CHM_MAX_DYNAMIC_CONSTANTS 768
+#define CHM_MAX_DYNAMIC_CONSTANTS 2048
 static dynamic_constant dynamic_constants[CHM_MAX_DYNAMIC_CONSTANTS];
 static size_t dynamic_constant_count;
 

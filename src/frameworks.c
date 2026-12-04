@@ -20,6 +20,9 @@ static uint64_t g_stack_guard;
 uint64_t g_stdout_obj;
 static uint64_t g_stdin_obj;
 static unsigned char g_in6_any[16];
+static double g_size_zero[2];
+static char g_empty_vtable[64];
+static char g_ehtype_id[32];
 static unsigned char g_in6_loopback[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
 static uint32_t g_vm_page_size = 16384;
 static uint32_t g_vm_page_mask = 16383;
@@ -711,6 +714,8 @@ static const fw_entry g_fw[] = {
     { "_mach_timebase_info", (void *)chm_timebase_info },
     { "_mach_host_self", (void *)chm_host_self },
     { "_mach_thread_self", (void *)chm_thread_self },
+    { "_objc_getProtocol", (void *)objc_getProtocol_impl },
+    { "_object_getIndexedIvars", (void *)object_get_indexed_ivars_impl },
     { "_mach_port_allocate", (void *)chm_mach_port_allocate },
     { "_mach_port_deallocate", (void *)chm_mach_port_deallocate },
     { "_mach_port_insert_right", (void *)chm_mach_port_insert_right },
@@ -732,6 +737,9 @@ static const fw_entry g_data[] = {
     { "___stderrp", &g_stderr_obj },
     { "___stdinp", &g_stdin_obj },
     { "_in6addr_any", g_in6_any },
+    { "_CGSizeZero", g_size_zero },
+    { "__objc_empty_vtable", g_empty_vtable },
+    { "_OBJC_EHTYPE_id", g_ehtype_id },
     { "_in6addr_loopback", g_in6_loopback },
     { "_vm_page_size", &g_vm_page_size },
     { "_vm_page_mask", &g_vm_page_mask },
@@ -804,6 +812,18 @@ static void *chm_open_host_library(const char *path)
     return handle;
 }
 
+static void *objc_getProtocol_impl(const char *name)
+{
+    static char protocol_token;
+    (void)name;
+    return &protocol_token;
+}
+
+static void *object_get_indexed_ivars_impl(void *object)
+{
+    return object ? (char *)object + 16 : NULL;
+}
+
 int chm_framework_source_kind(void *type)
 {
     if (type == &g_dst_timer) return 2;
@@ -857,6 +877,9 @@ static void *chm_host_symbol(const char *name)
     }
     if (!strcmp(symbol, "longjmp") || !strcmp(symbol, "setjmp"))
         return dlsym(RTLD_DEFAULT, symbol);
+    if (!strcmp(name, "___gxx_personality_v0")) return dlsym(RTLD_DEFAULT, "__gxx_personality_v0");
+    if (!strcmp(name, "___cxa_pure_virtual")) return dlsym(RTLD_DEFAULT, "__cxa_pure_virtual");
+    if (!strcmp(name, "___cxa_throw")) return dlsym(RTLD_DEFAULT, "__cxa_throw");
     if (!strncmp(symbol, "pthread_", 8) || !strncmp(symbol, "sem_", 4) ||
         !strncmp(symbol, "posix_", 6) || !strncmp(symbol, "gettimeofday", 12) ||
         !strncmp(symbol, "clock_gettime", 13) || !strncmp(symbol, "clock_getres", 12))
