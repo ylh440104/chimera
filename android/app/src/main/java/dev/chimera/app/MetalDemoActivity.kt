@@ -34,7 +34,7 @@ class MetalDemoActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         surface = GLSurfaceView(this).apply {
-            setEGLContextClientVersion(2)
+            setEGLContextClientVersion(3)
             setRenderer(renderer)
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         }
