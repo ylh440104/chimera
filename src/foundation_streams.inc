@@ -347,3 +347,153 @@ static const chm_host_method stream_methods[] = {
     {"NSStream", "scheduleInRunLoop:forMode:", "v@:@@", stream_schedule, 0},
     {"NSStream", "removeFromRunLoop:forMode:", "v@:@@", stream_schedule, 0}
 };
+
+typedef struct cf_stream_entry {
+    void *object;
+    FILE *file;
+    char path[1024];
+    int writing;
+    int opened;
+    void *client;
+    struct cf_stream_entry *next;
+} cf_stream_entry;
+
+static cf_stream_entry *cf_stream_entries;
+
+static cf_stream_entry *cf_stream_for(void *object, int create)
+{
+    for (cf_stream_entry *e = cf_stream_entries; e; e = e->next) if (e->object == object) return e;
+    if (!create) return NULL;
+    cf_stream_entry *e = calloc(1, sizeof(*e));
+    if (!e) return NULL;
+    e->object = object;
+    e->next = cf_stream_entries;
+    cf_stream_entries = e;
+    return e;
+}
+
+static int cf_stream_map_url(void *url, char *out, size_t cap)
+{
+    net_object *entry = net_find(url);
+    char mapped[1024];
+    if (!entry || !entry->address || strncmp(entry->address, "file://", 7)) return 0;
+    if (!chm_foundation_map_path(entry->address + 7, mapped, sizeof(mapped))) return 0;
+    snprintf(out, cap, "%s", mapped);
+    return 1;
+}
+
+static void *cf_read_stream_create(void *allocator, void *url)
+{
+    char path[1024];
+    (void)allocator;
+    if (!cf_stream_map_url(url, path, sizeof(path))) return NULL;
+    void *object = chm_foundation_alloc_obj("NSObject", 0);
+    if (!object) return NULL;
+    cf_stream_entry *e = cf_stream_for(object, 1);
+    if (!e) return NULL;
+    snprintf(e->path, sizeof(e->path), "%s", path);
+    e->writing = 0;
+    return object;
+}
+
+static void *cf_write_stream_create(void *allocator, void *url, signed char append)
+{
+    char path[1024];
+    (void)allocator;
+    if (!cf_stream_map_url(url, path, sizeof(path))) return NULL;
+    void *object = chm_foundation_alloc_obj("NSObject", 0);
+    if (!object) return NULL;
+    cf_stream_entry *e = cf_stream_for(object, 1);
+    if (!e) return NULL;
+    snprintf(e->path, sizeof(e->path), "%s", path);
+    e->writing = append ? 2 : 1;
+    return object;
+}
+
+static signed char cf_stream_open(void *object)
+{
+    cf_stream_entry *e = cf_stream_for(object, 0);
+    if (!e) return 0;
+    if (e->opened) return 1;
+    e->file = fopen(e->path, e->writing ? (e->writing == 2 ? "ab" : "wb") : "rb");
+    if (!e->file) return 0;
+    e->opened = 1;
+    return 1;
+}
+
+static void cf_stream_close(void *object)
+{
+    cf_stream_entry *e = cf_stream_for(object, 0);
+    if (!e || !e->file) return;
+    fclose(e->file);
+    e->file = NULL;
+    e->opened = 0;
+}
+
+static long cf_stream_read(void *object, void *buffer, unsigned long length)
+{
+    cf_stream_entry *e = cf_stream_for(object, 0);
+    if (!e || !e->file || !buffer) return -1;
+    size_t got = fread(buffer, 1, (size_t)length, e->file);
+    if (!got && ferror(e->file)) return -1;
+    return (long)got;
+}
+
+static long cf_stream_write(void *object, const void *buffer, unsigned long length)
+{
+    cf_stream_entry *e = cf_stream_for(object, 0);
+    if (!e || !e->file || !buffer) return -1;
+    size_t put = fwrite(buffer, 1, (size_t)length, e->file);
+    fflush(e->file);
+    return (long)put;
+}
+
+static signed char cf_stream_available(void *object)
+{
+    cf_stream_entry *e = cf_stream_for(object, 0);
+    if (!e || !e->file) return 0;
+    long position = ftell(e->file);
+    if (position < 0) return 0;
+    fseek(e->file, 0, SEEK_END);
+    long length = ftell(e->file);
+    fseek(e->file, position, SEEK_SET);
+    return length > position;
+}
+
+static signed char cf_stream_accepts(void *object)
+{
+    cf_stream_entry *e = cf_stream_for(object, 0);
+    return e && e->file ? 1 : 0;
+}
+
+static signed char cf_stream_set_property(void *object, void *key, void *value)
+{
+    cf_stream_entry *e = cf_stream_for(object, 0);
+    (void)key;
+    (void)value;
+    return e ? 1 : 0;
+}
+
+static signed char cf_stream_set_client(void *object, void *client, unsigned long events, void *context)
+{
+    cf_stream_entry *e = cf_stream_for(object, 0);
+    (void)client;
+    (void)events;
+    (void)context;
+    if (!e) return 0;
+    e->client = client;
+    return 1;
+}
+
+static void cf_stream_schedule(void *object, void *runloop, void *mode)
+{
+    (void)object;
+    (void)runloop;
+    (void)mode;
+}
+
+static void cf_stream_set_queue(void *object, void *queue)
+{
+    (void)object;
+    (void)queue;
+}
