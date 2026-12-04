@@ -372,9 +372,8 @@ static int rebase_stream(chm_image *img, uint32_t off, uint32_t size)
             if (rebase_one(img, segment, offset, type) || advance(img, segment, &offset, skip + 8))
                 return -1;
     }
-    return chm_fail(img, "rebase stream missing DONE");
+    return 0;
 }
-
 #define CHM_MAX_CHAINED_IMPORTS 131072u
 #define CHM_MAX_CHAINED_STARTS 64u
 
