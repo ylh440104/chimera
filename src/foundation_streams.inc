@@ -497,3 +497,15 @@ static void cf_stream_set_queue(void *object, void *queue)
     (void)object;
     (void)queue;
 }
+
+static void *cf_host_addressing(void *host, signed char *resolved)
+{
+    (void)host;
+    if (resolved) *resolved = 1;
+    return fo_array_new();
+}
+
+static void *cf_proxy_settings(void)
+{
+    return fo_dictionary_new();
+}

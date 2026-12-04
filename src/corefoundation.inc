@@ -312,6 +312,8 @@ void *chm_foundation_cf_lookup(const char *symbol)
 {
     static const struct { const char *name; void *function; } entries[] = {
         {"_SecCertificateCreateWithData", sec_certificate_create},
+        {"_CFHostGetAddressing", cf_host_addressing},
+        {"_CFNetworkCopySystemProxySettings", cf_proxy_settings},
         {"_CFReadStreamCreateWithFile", cf_read_stream_create},
         {"_CFReadStreamOpen", cf_stream_open},
         {"_CFReadStreamClose", cf_stream_close},

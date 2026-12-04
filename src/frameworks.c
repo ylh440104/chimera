@@ -604,8 +604,6 @@ static const fw_entry g_fw[] = {
     { "_CFHostSetClient", (void *)CFHostSetClient_impl },
     { "_CFHostScheduleWithRunLoop", (void *)CFHostScheduleWithRunLoop_impl },
     { "_CFHostUnscheduleFromRunLoop", (void *)CFHostUnscheduleFromRunLoop_impl },
-    { "_CFHostGetAddressing", (void *)CFHostGetAddressing_impl },
-    { "_CFNetworkCopySystemProxySettings", (void *)CFNetworkCopySystemProxySettings_impl },
     { "_CFMakeCollectable", (void *)CFMakeCollectable_impl },
     { "_AudioComponentFindNext", (void *)AudioComponentFindNext_impl },
     { "_AudioComponentInstanceNew", (void *)AudioComponentInstanceNew_impl },

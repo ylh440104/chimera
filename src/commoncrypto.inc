@@ -183,18 +183,6 @@ static void CFHostUnscheduleFromRunLoop_impl(void *host, void *run_loop, void *m
     (void)mode;
 }
 
-static void *CFHostGetAddressing_impl(void *host, signed char *resolved)
-{
-    (void)host;
-    if (resolved) *resolved = 1;
-    return fo_array_new();
-}
-
-static void *CFNetworkCopySystemProxySettings_impl(void)
-{
-    return fo_dictionary_new();
-}
-
 static void *CFMakeCollectable_impl(void *object)
 {
     return object;
