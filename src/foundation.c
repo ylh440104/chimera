@@ -199,6 +199,18 @@ static const struct {
     { "NSIndexSet", "NSObject", 32 },
     { "NSMutableIndexSet", "NSIndexSet", 32 },
     { "NSUUID", "NSObject", 32 },
+    { "NSCondition", "NSObject", 64 },
+    { "NSAutoreleasePool", "NSObject", 32 },
+    { "NSBlockOperation", "NSObject", 64 },
+    { "NSMapTable", "NSMutableDictionary", 32 },
+    { "NSHashTable", "NSMutableSet", 32 },
+    { "NSRegularExpression", "NSObject", 64 },
+    { "NSHTTPCookieStorage", "NSObject", 32 },
+    { "NSMetadataQuery", "NSObject", 64 },
+    { "NSMutableCharacterSet", "NSCharacterSet", 32 },
+    { "NSProxy", "NSObject", 32 },
+    { "NSMachPort", "NSObject", 32 },
+    { "NSUserActivity", "NSObject", 32 },
     { "NSLock", "NSObject", 80 },
     { "NSRecursiveLock", "NSLock", 80 },
     { "NSPredicate", "NSObject", 32 },
@@ -2370,6 +2382,7 @@ static void *bundle_id(void *self, const char *sel)
 #include "foundation_session.inc"
 #include "foundation_altkit.inc"
 #include "foundation_extra.inc"
+#include "foundation_extra_classes.inc"
 static const struct {
     const char *sel;
     void *imp;
@@ -2518,6 +2531,21 @@ static const struct {
     { "environment", (void *)proc_environment },
     { "operatingSystemVersionString", (void *)os_version },
     { "bundleIdentifier", (void *)bundle_id },
+    { "drain", (void *)pool_drain },
+    { "initWithBlock:", (void *)operation_init_with_block },
+    { "main", (void *)operation_main },
+    { "lock", (void *)condition_lock },
+    { "unlock", (void *)condition_unlock },
+    { "wait", (void *)condition_wait },
+    { "signal", (void *)condition_signal },
+    { "broadcast", (void *)condition_broadcast },
+    { "initWithPattern:options:error:", (void *)regular_expression_init },
+    { "numberOfMatchesInString:options:range:", (void *)regular_expression_matches },
+    { "stringByReplacingMatchesInString:options:range:withTemplate:", (void *)regular_expression_replace },
+    { "sharedHTTPCookieStorage", (void *)cookie_storage_shared },
+    { "cookies", (void *)cookie_storage_cookies },
+    { "setCookie:", (void *)cookie_storage_set },
+    { "results", (void *)metadata_query_results },
     { "executablePath", (void *)bundle_executable_path },
     { "isLoaded", (void *)bundle_is_loaded },
     { "load", (void *)bundle_load },
