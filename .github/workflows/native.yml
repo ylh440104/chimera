@@ -79,6 +79,10 @@ jobs:
           test "$rc" -eq 2
           grep -F 'usage: chmdump' usage.txt
 
+      - name: MSL translation checks
+        run: |
+          cc -O2 -g -Wall -Wextra -Werror -std=gnu11 -Iinclude -o test_msl tests/test_msl.c
+          ./test_msl
       - name: Darwin ARM64 ABI regressions
         run: |
           if ! command -v clang-18 >/dev/null || ! command -v ld64.lld-18 >/dev/null; then
