@@ -14,7 +14,7 @@
 #include "../third_party/stb/stb_image.h"
 #pragma GCC diagnostic pop
 
-enum { CG_SPACE = 1, CG_PROVIDER, CG_IMAGE, CG_CONTEXT, CG_COLOR };
+enum { CG_SPACE = 1, CG_PROVIDER, CG_IMAGE, CG_CONTEXT, CG_COLOR, CG_GRADIENT };
 #define CG_BYTES_LIMIT ((size_t)256 * 1024 * 1024)
 
 typedef struct cg_object {
@@ -455,5 +455,332 @@ static void CGContextDrawImage_impl(void *context_pointer, cg_rect rect, void *i
         for (int k = 0; k < 3; k++) destination[k] = source[k] + destination[k] * (1 - source[3]);
         destination[3] = source[3] + destination[3] * (1 - source[3]);
         cg_pixel_write(context, x, row, destination);
+    }
+}
+
+typedef struct cg_paint {
+    void *context;
+    double fill[4];
+    double stroke[4];
+    double width;
+    int has_fill;
+    int has_stroke;
+    struct cg_paint *next;
+} cg_paint;
+
+typedef struct cg_stop {
+    double location;
+    double rgba[4];
+} cg_stop;
+
+typedef struct {
+    cg_object object;
+    int count;
+    cg_stop stops[16];
+} cg_gradient;
+
+typedef struct cg_point {
+    double x;
+    double y;
+} cg_point;
+
+typedef struct cg_path_state {
+    cg_point points[2048];
+    int count;
+} cg_path_state;
+
+static cg_paint *cg_paints;
+static cg_path_state cg_path;
+
+static cg_paint *cg_paint_for(void *context)
+{
+    for (cg_paint *p = cg_paints; p; p = p->next) if (p->context == context) return p;
+    cg_paint *p = calloc(1, sizeof(*p));
+    if (!p) return NULL;
+    p->context = context;
+    p->fill[0] = p->fill[1] = p->fill[2] = p->fill[3] = 1;
+    p->stroke[0] = p->stroke[1] = p->stroke[2] = p->stroke[3] = 1;
+    p->width = 1;
+    p->next = cg_paints;
+    cg_paints = p;
+    return p;
+}
+
+static void cg_write_pixel(cg_bitmap *context, int x, int y, const double rgba[4])
+{
+    if (!context || x < 0 || y < 0) return;
+    if ((size_t)x >= context->width || (size_t)y >= context->height) return;
+    size_t row = context->height - 1 - (size_t)y;
+    double existing[4];
+    cg_pixel_read(context, (size_t)x, row, existing);
+    double blended[4];
+    for (int i = 0; i < 3; i++) blended[i] = rgba[i] + existing[i] * (1 - rgba[3]);
+    blended[3] = rgba[3] + existing[3] * (1 - rgba[3]);
+    cg_pixel_write(context, (size_t)x, row, blended);
+}
+
+static void cg_fill_points(cg_bitmap *context, const cg_point *points, int count, const double rgba[4])
+{
+    if (!context || count < 3) return;
+    double top = points[0].y, bottom = points[0].y;
+    for (int i = 1; i < count; i++) {
+        if (points[i].y < top) top = points[i].y;
+        if (points[i].y > bottom) bottom = points[i].y;
+    }
+    int first = (int)ceil(top - 0.5);
+    int last = (int)floor(bottom + 0.5);
+    if (first < 0) first = 0;
+    if (last > (int)context->height - 1) last = (int)context->height - 1;
+    double crossings_state[256];
+    for (int y = first; y <= last; y++) {
+        double scan = y + 0.5;
+        int found = 0;
+        double crossings[256];
+        for (int i = 0; i < count && found < 256; i++) {
+            cg_point a = points[i];
+            cg_point b = points[(i + 1) % count];
+            if (a.y == b.y) continue;
+            if ((scan >= a.y && scan < b.y) || (scan >= b.y && scan < a.y)) {
+                crossings[found++] = a.x + (scan - a.y) / (b.y - a.y) * (b.x - a.x);
+            }
+        }
+        for (int i = 1; i < found; i++) {
+            double value = crossings[i];
+            int j = i - 1;
+            while (j >= 0 && crossings[j] > value) {
+                crossings[j + 1] = crossings[j];
+                j--;
+            }
+            crossings[j + 1] = value;
+        }
+        for (int i = 0; i + 1 < found; i += 2) {
+            int start = (int)ceil(crossings[i] - 0.5);
+            int stop = (int)floor(crossings[i + 1] - 0.5);
+            if (start < 0) start = 0;
+            if (stop > (int)context->width - 1) stop = (int)context->width - 1;
+            for (int x = start; x <= stop; x++) cg_write_pixel(context, x, y, rgba);
+        }
+        (void)crossings_state;
+    }
+}
+
+static void cg_stroke_segment(cg_bitmap *context, cg_point a, cg_point b, double width, const double rgba[4])
+{
+    double radius = width * 0.5;
+    if (radius < 0.5) radius = 0.5;
+    int left = (int)floor(fmin(a.x, b.x) - radius - 1);
+    int right = (int)ceil(fmax(a.x, b.x) + radius + 1);
+    int top = (int)floor(fmin(a.y, b.y) - radius - 1);
+    int bottom = (int)ceil(fmax(a.y, b.y) + radius + 1);
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > (int)context->width - 1) right = (int)context->width - 1;
+    if (bottom > (int)context->height - 1) bottom = (int)context->height - 1;
+    double dx = b.x - a.x, dy = b.y - a.y;
+    double length = dx * dx + dy * dy;
+    for (int y = top; y <= bottom; y++) for (int x = left; x <= right; x++) {
+        double px = x + 0.5, py = y + 0.5;
+        double t = length > 0 ? ((px - a.x) * dx + (py - a.y) * dy) / length : 0;
+        if (t < 0) t = 0;
+        if (t > 1) t = 1;
+        double cx = a.x + t * dx, cy = a.y + t * dy;
+        double distance = sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+        if (distance <= radius) cg_write_pixel(context, x, y, rgba);
+    }
+}
+
+static void CGContextSetRGBFillColor_impl(void *context_pointer, double red, double green, double blue, double alpha)
+{
+    cg_bitmap *context = (cg_bitmap *)cg_find(context_pointer, CG_CONTEXT);
+    cg_paint *paint = cg_paint_for(context_pointer);
+    if (!context || !paint) return;
+    paint->fill[0] = red;
+    paint->fill[1] = green;
+    paint->fill[2] = blue;
+    paint->fill[3] = alpha;
+    paint->has_fill = 1;
+}
+
+static void CGContextSetRGBStrokeColor_impl(void *context_pointer, double red, double green, double blue, double alpha)
+{
+    cg_bitmap *context = (cg_bitmap *)cg_find(context_pointer, CG_CONTEXT);
+    cg_paint *paint = cg_paint_for(context_pointer);
+    if (!context || !paint) return;
+    paint->stroke[0] = red;
+    paint->stroke[1] = green;
+    paint->stroke[2] = blue;
+    paint->stroke[3] = alpha;
+    paint->has_stroke = 1;
+}
+
+static void CGContextSetGrayFillColor_impl(void *context_pointer, double gray, double alpha)
+{
+    CGContextSetRGBFillColor_impl(context_pointer, gray, gray, gray, alpha);
+}
+
+static void CGContextSetLineWidth_impl(void *context_pointer, double width)
+{
+    cg_paint *paint = cg_paint_for(context_pointer);
+    if (!paint) return;
+    paint->width = width > 0 ? width : 1;
+}
+
+static void CGContextMoveToPoint_impl(void *context_pointer, double x, double y)
+{
+    if (!cg_find(context_pointer, CG_CONTEXT)) return;
+    cg_path.count = 0;
+    cg_path.points[0].x = x;
+    cg_path.points[0].y = y;
+    cg_path.count = 1;
+}
+
+static void CGContextAddArc_impl(void *context_pointer, double x, double y, double radius,
+                                 double start_angle, double end_angle, signed char clockwise)
+{
+    if (!cg_find(context_pointer, CG_CONTEXT) || !isfinite(radius) || radius <= 0) return;
+    if (cg_path.count == 0) {
+        cg_path.points[0].x = x + cos(start_angle) * radius;
+        cg_path.points[0].y = y + sin(start_angle) * radius;
+        cg_path.count = 1;
+    }
+    double span = end_angle - start_angle;
+    if (clockwise && span > 0) span -= 2 * M_PI;
+    if (!clockwise && span < 0) span += 2 * M_PI;
+    int steps = 48;
+    for (int i = 1; i <= steps && cg_path.count < 2048; i++) {
+        double angle = start_angle + span * i / steps;
+        cg_path.points[cg_path.count].x = x + cos(angle) * radius;
+        cg_path.points[cg_path.count].y = y + sin(angle) * radius;
+        cg_path.count++;
+    }
+}
+
+static void CGContextFillEllipseInRect_impl(void *context_pointer, cg_rect rect)
+{
+    cg_bitmap *context = (cg_bitmap *)cg_find(context_pointer, CG_CONTEXT);
+    cg_paint *paint = cg_paint_for(context_pointer);
+    if (!context || !paint) return;
+    if (rect.w <= 0 || rect.h <= 0) return;
+    double cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    double rx = rect.w / 2, ry = rect.h / 2;
+    int left = (int)floor(cx - rx), right = (int)ceil(cx + rx);
+    int top = (int)floor(cy - ry), bottom = (int)ceil(cy + ry);
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > (int)context->width - 1) right = (int)context->width - 1;
+    if (bottom > (int)context->height - 1) bottom = (int)context->height - 1;
+    for (int y = top; y <= bottom; y++) for (int x = left; x <= right; x++) {
+        double nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
+        if (nx * nx + ny * ny <= 1) cg_write_pixel(context, x, y, paint->fill);
+    }
+}
+
+static void CGContextStrokeEllipseInRect_impl(void *context_pointer, cg_rect rect)
+{
+    cg_bitmap *context = (cg_bitmap *)cg_find(context_pointer, CG_CONTEXT);
+    cg_paint *paint = cg_paint_for(context_pointer);
+    if (!context || !paint) return;
+    if (rect.w <= 0 || rect.h <= 0) return;
+    double cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    double rx = rect.w / 2, ry = rect.h / 2;
+    double width = paint->width > 0 ? paint->width : 1;
+    int left = (int)floor(cx - rx - width), right = (int)ceil(cx + rx + width);
+    int top = (int)floor(cy - ry - width), bottom = (int)ceil(cy + ry + width);
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > (int)context->width - 1) right = (int)context->width - 1;
+    if (bottom > (int)context->height - 1) bottom = (int)context->height - 1;
+    for (int y = top; y <= bottom; y++) for (int x = left; x <= right; x++) {
+        double nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
+        double radial = sqrt(nx * nx + ny * ny);
+        double edge = width / (rx < ry ? rx : ry);
+        if (radial <= 1 + edge * 0.5 && radial >= 1 - edge * 0.5) cg_write_pixel(context, x, y, paint->stroke);
+    }
+}
+
+static void *CGGradientCreateWithColorComponents_impl(void *space, const double *components,
+                                                      const double *locations, size_t count)
+{
+    (void)space;
+    if (!components || count < 2 || count > 16) return NULL;
+    cg_gradient *gradient = cg_alloc(sizeof(*gradient), CG_GRADIENT);
+    if (!gradient) return NULL;
+    gradient->count = (int)count;
+    for (size_t i = 0; i < count; i++) {
+        gradient->stops[i].location = locations ? locations[i] : (double)i / (double)(count - 1);
+        for (int c = 0; c < 4; c++) gradient->stops[i].rgba[c] = components[i * 4 + (size_t)c];
+    }
+    return gradient;
+}
+
+static void CGGradientRelease_impl(void *gradient_pointer)
+{
+    cg_object *object = cg_find(gradient_pointer, CG_GRADIENT);
+    if (!object) return;
+    if (object->references > 1) {
+        object->references--;
+        return;
+    }
+    cg_gradient *gradient = (cg_gradient *)object;
+    cg_object **link = &cg_objects;
+    while (*link) {
+        if (*link == object) {
+            *link = object->next;
+            break;
+        }
+        link = &(*link)->next;
+    }
+    free(gradient);
+}
+
+static void cg_gradient_color(cg_gradient *gradient, double t, double out[4])
+{
+    if (!gradient || gradient->count < 2) {
+        out[0] = out[1] = out[2] = 0;
+        out[3] = 0;
+        return;
+    }
+    if (t <= gradient->stops[0].location) {
+        for (int i = 0; i < 4; i++) out[i] = gradient->stops[0].rgba[i];
+        return;
+    }
+    for (int i = 1; i < gradient->count; i++) {
+        if (t > gradient->stops[i].location) continue;
+        double span = gradient->stops[i].location - gradient->stops[i - 1].location;
+        double local = span > 0 ? (t - gradient->stops[i - 1].location) / span : 0;
+        for (int c = 0; c < 4; c++)
+            out[c] = gradient->stops[i - 1].rgba[c] + (gradient->stops[i].rgba[c] - gradient->stops[i - 1].rgba[c]) * local;
+        return;
+    }
+    for (int i = 0; i < 4; i++) out[i] = gradient->stops[gradient->count - 1].rgba[i];
+}
+
+static void CGContextDrawRadialGradient_impl(void *context_pointer, void *gradient_pointer, cg_point start_center,
+                                             double start_radius, cg_point end_center, double end_radius,
+                                             unsigned long options)
+{
+    cg_bitmap *context = (cg_bitmap *)cg_find(context_pointer, CG_CONTEXT);
+    cg_gradient *gradient = (cg_gradient *)cg_find(gradient_pointer, CG_GRADIENT);
+    if (!context || !gradient) return;
+    if (end_radius <= start_radius) return;
+    double outer = start_radius + end_radius;
+    int left = (int)floor(end_center.x - outer - 1), right = (int)ceil(end_center.x + outer + 1);
+    int top = (int)floor(end_center.y - outer - 1), bottom = (int)ceil(end_center.y + outer + 1);
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > (int)context->width - 1) right = (int)context->width - 1;
+    if (bottom > (int)context->height - 1) bottom = (int)context->height - 1;
+    for (int y = top; y <= bottom; y++) for (int x = left; x <= right; x++) {
+        double dx = x + 0.5 - end_center.x, dy = y + 0.5 - end_center.y;
+        double distance = sqrt(dx * dx + dy * dy);
+        if (distance > end_radius) continue;
+        if (distance < start_radius) continue;
+        double t = (distance - start_radius) / (end_radius - start_radius);
+        double color[4];
+        cg_gradient_color(gradient, t, color);
+        if (color[3] <= 0) continue;
+        (void)options;
+        (void)start_center;
+        cg_write_pixel(context, x, y, color);
     }
 }
