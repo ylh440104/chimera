@@ -432,12 +432,19 @@ static fo_class *fo_find(const char *name)
 static fo_class *fo_owning(void *cls)
 {
     int i;
-
     if (!cls)
         return NULL;
     for (i = 0; i < g_class_count; i++) {
-        if ((void *)&g_classes[i]->cls == cls || (void *)&g_classes[i]->meta == cls)
-            return g_classes[i];
+        fo_class *entry = g_classes[i];
+        if ((void *)&entry->cls == cls || (void *)&entry->meta == cls) return entry;
+        if ((void *)entry == cls || (void *)&entry->ro == cls) return entry;
+    }
+    for (i = 0; i < g_class_count; i++) {
+        fo_class *entry = g_classes[i];
+        uintptr_t begin = (uintptr_t)entry;
+        uintptr_t end = begin + sizeof(*entry);
+        uintptr_t target = (uintptr_t)cls;
+        if (target >= begin && target < end) return entry;
     }
     return NULL;
 }
