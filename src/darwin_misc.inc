@@ -358,7 +358,6 @@ static cg_rect chm_rect_union(cg_rect a, cg_rect b)
 typedef struct {
     uint8_t bytes[16];
 } chm_uuid_bytes;
-
 typedef struct {
     uint8_t bytes[16];
 } chm_uuid_object;
@@ -390,4 +389,257 @@ static chm_uuid_bytes chm_uuid_get_bytes(chm_uuid_object *uuid)
     memset(&bytes, 0, sizeof(bytes));
     if (uuid) memcpy(bytes.bytes, uuid->bytes, 16);
     return bytes;
+}
+
+typedef struct {
+    int level;
+    char message[512];
+} chm_asl_entry;
+
+#define CHM_ASL_RING 128
+static chm_asl_entry g_asl_entries[CHM_ASL_RING];
+static unsigned g_asl_count;
+
+static void *chm_asl_open(const char *ident, const char *facility, uint32_t options)
+{
+    chm_asl_entry *client = calloc(1, sizeof(*client));
+    (void)facility;
+    (void)options;
+    if (!client) return NULL;
+    snprintf(client->message, sizeof(client->message), "%s", ident ? ident : "chimera");
+    client->level = -1;
+    return client;
+}
+
+static int chm_asl_close(void *client)
+{
+    free(client);
+    return 0;
+}
+
+static int chm_asl_set(void *client, const char *key, const char *value)
+{
+    (void)client;
+    (void)key;
+    (void)value;
+    return 0;
+}
+
+static int chm_asl_log(void *client, void *message, int level, const char *format, ...)
+{
+    chm_asl_entry *entry;
+    va_list args;
+    (void)client;
+    (void)message;
+    entry = &g_asl_entries[g_asl_count % CHM_ASL_RING];
+    entry->level = level;
+    va_start(args, format);
+    vsnprintf(entry->message, sizeof(entry->message), format ? format : "", args);
+    va_end(args);
+    g_asl_count++;
+    return 0;
+}
+
+static void *chm_asl_new(int type, const char *format, ...)
+{
+    chm_asl_entry *entry = calloc(1, sizeof(*entry));
+    va_list args;
+    (void)type;
+    if (!entry) return NULL;
+    va_start(args, format);
+    vsnprintf(entry->message, sizeof(entry->message), format ? format : "", args);
+    va_end(args);
+    return entry;
+}
+
+static void chm_asl_free(void *message)
+{
+    free(message);
+}
+
+static int chm_asl_get(void *message, const char *key, const char **value)
+{
+    chm_asl_entry *entry = (chm_asl_entry *)message;
+    (void)value;
+    if (!entry || !key) return 0;
+    if (!strcmp(key, "Message")) {
+        const char *text = entry->message;
+        if (value) *value = text;
+        return 1;
+    }
+    return 0;
+}
+
+static int chm_asl_send(void *client, void *message)
+{
+    (void)client;
+    (void)message;
+    return 0;
+}
+
+static void chm_asl_set_query(void *message, const char *query)
+{
+    (void)message;
+    (void)query;
+}
+
+static void *chm_asl_search(void *message)
+{
+    (void)message;
+    return calloc(1, sizeof(unsigned));
+}
+
+static void chm_asl_response_free(void *response)
+{
+    free(response);
+}
+
+static void *chm_asl_response_next(void *response)
+{
+    unsigned *cursor = (unsigned *)response;
+    chm_asl_entry *entry;
+    if (!cursor) return NULL;
+    if (*cursor >= g_asl_count || *cursor >= CHM_ASL_RING) return NULL;
+    entry = &g_asl_entries[*cursor % CHM_ASL_RING];
+    (*cursor)++;
+    return entry;
+}
+
+static int chm_atexit_impl(void (*function)(void))
+{
+    return atexit(function);
+}
+
+static int chm_cxa_atexit_impl(void (*function)(void), void *argument, void *dso)
+{
+    (void)argument;
+    (void)dso;
+    return atexit(function);
+}
+
+static unsigned __int128 chm_udivti3(unsigned __int128 numerator, unsigned __int128 denominator)
+{
+    if (!denominator) return 0;
+    return numerator / denominator;
+}
+
+static void ***chm_environ_address(void)
+{
+    return (void ***)&environ;
+}
+
+typedef struct {
+    int type;
+    int subtype;
+    const char *name;
+    uint32_t pagesize;
+    int flags;
+} chm_arch_info;
+
+static chm_arch_info *chm_local_arch_info(void)
+{
+    static chm_arch_info info;
+    info.type = 12;
+    info.subtype = 2;
+    info.name = "arm64";
+    info.pagesize = 4096;
+    info.flags = 1;
+    return &info;
+}
+
+typedef struct {
+    uint8_t signature[16];
+    uint32_t cpu_type;
+    uint32_t cpu_subtype;
+    uint32_t file_type;
+    uint32_t command_count;
+    uint32_t command_size;
+    uint32_t flags;
+    uint32_t reserved;
+} chm_mach_header64;
+
+typedef struct {
+    uint32_t command;
+    uint32_t size;
+    uint8_t segment_name[16];
+    uint64_t vm_address;
+    uint64_t vm_size;
+    uint64_t file_offset;
+    uint64_t file_size;
+    uint32_t max_protection;
+    uint32_t initial_protection;
+    uint32_t section_count;
+    uint32_t flags;
+} chm_segment_command64;
+
+typedef struct {
+    uint8_t section_name[16];
+    uint8_t segment_name[16];
+    uint64_t address;
+    uint64_t size;
+    uint32_t offset;
+    uint32_t alignment;
+    uint32_t relocation_offset;
+    uint32_t relocation_count;
+    uint32_t flags;
+    uint32_t reserved1;
+    uint32_t reserved2;
+    uint32_t reserved3;
+} chm_section64;
+
+static void *chm_section_by_name(const chm_mach_header64 *header, const char *segment, const char *section)
+{
+    const char *cursor;
+    uint32_t index;
+    if (!header || !section) return NULL;
+    cursor = (const char *)header + sizeof(*header);
+    for (index = 0; index < header->command_count; index++) {
+        const chm_segment_command64 *command = (const chm_segment_command64 *)cursor;
+        if (command->size < sizeof(*command)) break;
+        if (command->command == 0x19 && command->section_count) {
+            const chm_section64 *entries = (const chm_section64 *)(cursor + sizeof(*command));
+            for (uint32_t i = 0; i < command->section_count; i++) {
+                if (section[0] && strncmp((const char *)entries[i].section_name, section, 16)) continue;
+                if (segment && segment[0] && strncmp((const char *)entries[i].segment_name, segment, 16)) continue;
+                return (void *)&entries[i];
+            }
+        }
+        cursor += command->size;
+    }
+    return NULL;
+}
+
+static int chm_connectx(int descriptor, const void *endpoints, unsigned count, uint32_t flags,
+                        void *source, uint32_t source_length, void *destination, uint32_t destination_length,
+                        void *identifier)
+{
+    (void)endpoints;
+    (void)count;
+    (void)flags;
+    (void)source;
+    (void)source_length;
+    (void)destination;
+    (void)destination_length;
+    (void)identifier;
+    errno = ENOTSUP;
+    (void)descriptor;
+    return -1;
+}
+
+static int chm_pthread_cancel(uint64_t thread)
+{
+    (void)thread;
+    return 0;
+}
+
+static int chm_pthread_setcancelstate(int state, int *previous)
+{
+    if (previous) *previous = 0;
+    (void)state;
+    return 0;
+}
+
+static int chm_dlclose_impl(void *handle)
+{
+    return dlclose(handle);
 }
