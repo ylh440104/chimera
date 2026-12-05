@@ -1,4 +1,7 @@
 #include <limits.h>
+#include <netdb.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 typedef struct fo_stream {
     void *object, *delegate, *error;
@@ -380,6 +383,84 @@ static int cf_stream_map_url(void *url, char *out, size_t cap)
     if (!chm_foundation_map_path(entry->address + 7, mapped, sizeof(mapped))) return 0;
     snprintf(out, cap, "%s", mapped);
     return 1;
+}
+static void *cf_socket_stream_pair(int native, void **read_ref, void **write_ref)
+{
+    void *read_object;
+    void *write_object;
+    fo_stream *reader;
+    fo_stream *writer;
+    if (native < 0 || !read_ref || !write_ref) return NULL;
+    *read_ref = NULL;
+    *write_ref = NULL;
+    read_object = chm_foundation_alloc_obj("NSObject", 0);
+    write_object = chm_foundation_alloc_obj("NSObject", 0);
+    if (!read_object || !write_object) return NULL;
+    reader = stream_create(read_object, 1);
+    writer = stream_create(write_object, 0);
+    if (!reader || !writer) return NULL;
+    reader->fd = dup(native);
+    writer->fd = dup(native);
+    if (reader->fd < 0 || writer->fd < 0) return NULL;
+    *read_ref = read_object;
+    *write_ref = write_object;
+    return read_object;
+}
+
+static void cf_stream_with_socket(int protocol_family, int socket_type, int protocol, int native, void **read_ref,
+                                  void **write_ref)
+{
+    (void)protocol_family;
+    (void)socket_type;
+    (void)protocol;
+    cf_socket_stream_pair(native, read_ref, write_ref);
+}
+
+static void cf_stream_with_socket_to_host(void *host, long port, void **read_ref, void **write_ref)
+{
+    struct addrinfo hints;
+    struct addrinfo *addresses = NULL;
+    char service[16];
+    char name[256];
+    const void *bytes = NULL;
+    size_t length = 0;
+    int native = -1;
+    if (!read_ref || !write_ref) return;
+    *read_ref = NULL;
+    *write_ref = NULL;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (!host || (!chm_foundation_string_bytes(host, &bytes, &length) && !fo_is_string(host))) return;
+    snprintf(name, sizeof(name), "%s", bytes ? (const char *)bytes : (const char *)host);
+    snprintf(service, sizeof(service), "%ld", port);
+    if (getaddrinfo(name, service, &hints, &addresses)) return;
+    for (struct addrinfo *entry = addresses; entry; entry = entry->ai_next) {
+        native = socket(entry->ai_family, entry->ai_socktype, entry->ai_protocol);
+        if (native < 0) continue;
+        if (!connect(native, entry->ai_addr, entry->ai_addrlen)) break;
+        close(native);
+        native = -1;
+    }
+    freeaddrinfo(addresses);
+    if (native < 0) return;
+    cf_socket_stream_pair(native, read_ref, write_ref);
+    close(native);
+}
+
+static void cf_stream_create_bound_pair(long buffer_size, void **read_ref, void **write_ref)
+{
+    int pair[2];
+    (void)buffer_size;
+    if (!read_ref || !write_ref) return;
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) {
+        *read_ref = NULL;
+        *write_ref = NULL;
+        return;
+    }
+    cf_socket_stream_pair(pair[0], read_ref, write_ref);
+    close(pair[0]);
+    close(pair[1]);
 }
 
 static void *cf_read_stream_create(void *allocator, void *url)

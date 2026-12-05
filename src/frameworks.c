@@ -84,7 +84,7 @@ static int cf_fail_int(void)
 }
 
 typedef struct { double x, y, w, h; } cg_rect;
-
+#include "cfrunloop.inc"
 #include "coregraphics.inc"
 
 static void *cf_retain(void *object)

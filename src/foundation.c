@@ -2396,6 +2396,7 @@ static void *bundle_id(void *self, const char *sel)
 #include "foundation_progress.inc"
 #include "foundation_download.inc"
 #include "foundation_icu.inc"
+#include "cfrunloop.inc"
 #include "corefoundation.inc"
 #include "foundation_values.inc"
 #include "foundation_formatters.inc"
