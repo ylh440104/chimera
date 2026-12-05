@@ -67,7 +67,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: crypto-android
-          key: openssl-3.5.9-android-arm64-api26-v1
+          key: openssl-3.5.9-android-arm64-api26-v2
       - name: Build pinned certificate verifier
         env:
           ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/26.1.10909125

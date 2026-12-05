@@ -2,7 +2,7 @@ target=${1:?target required}
 prefix=${2:?installation directory required}
 version=3.5.9
 digest=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
-if [ -f "$prefix/lib/libcrypto.a" ] && [ -f "$prefix/include/openssl/x509.h" ]; then
+if [ -f "$prefix/lib/libcrypto.a" ] && [ -f "$prefix/lib/libssl.a" ] && [ -f "$prefix/include/openssl/x509.h" ]; then
     exit 0
 fi
 work=$(mktemp -d)
@@ -20,3 +20,5 @@ else
 fi
 make -j2 build_libs || exit 1
 make install_dev || exit 1
+test -f "$prefix/lib/libcrypto.a" || exit 1
+test -f "$prefix/lib/libssl.a" || exit 1
