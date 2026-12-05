@@ -144,9 +144,11 @@ static size_t reconcile_class(chm_objc_class *c, int depth)
     if (c->superclass &&
         !chm_foundation_class_ro(c->superclass) &&
         !pointer_in_session_images(g_active_session, (uint64_t)(uintptr_t)c->superclass)) {
-        if (g_active_session)
+        if (g_active_session) {
+            const char *owner = class_name(c);
             chm_session_log(g_active_session, "class %s has superclass %p outside every image",
-                            class_name_of(c), (void *)c->superclass);
+                            owner ? owner : "?", (void *)c->superclass);
+        }
         super_size = 0;
     } else {
         super_size = c->superclass ? reconcile_class(c->superclass, depth + 1) : 0;
