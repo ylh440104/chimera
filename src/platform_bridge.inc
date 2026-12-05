@@ -165,6 +165,8 @@ static int chm_match_any_but_newline(void)
     return -1;
 }
 
+static int chm_codecvt_char_id;
+
 extern int chm_plcrash_cfa_state_eval32(void) __asm__(
     "__ZN7plcrash5async15dwarf_cfa_stateIjiE12eval_programEP21plcrash_async_mobjectjjPNS0_28plcrash_async_dwarf_cie_infoEPNS0_16gnu_ehptr_readerIjEEPK23plcrash_async_byteordermlm");
 extern int chm_plcrash_cfa_state_eval64(void) __asm__(
