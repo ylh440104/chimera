@@ -905,6 +905,7 @@ static const fw_entry g_fw[] = {
     { "_aslresponse_next", (void *)chm_asl_response_next },
     { "_lbase_setApolloSendMessageCallback", (void *)chm_lbase_set_message_callback },
     { "_lbase_setApolloSendResultCallback", (void *)chm_lbase_set_result_callback },
+    { "_lbase_setApolloSendCommandCallback", (void *)chm_lbase_set_command_callback },
     { "_lbase_setApolloSendStructCallback", (void *)chm_lbase_set_struct_callback },
     { "_lbase_setApolloSendBufferCallback", (void *)chm_lbase_set_struct_buffer_callback },
     { "_lbase_setApolloSendResultStructCallback", (void *)chm_lbase_set_result_struct_callback },
