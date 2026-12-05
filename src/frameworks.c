@@ -701,6 +701,7 @@ static const fw_entry g_fw[] = {
     { "_AudioOutputUnitStop", (void *)AudioOutputUnitStop_impl },
     { "_AUGraphStop", (void *)AUGraphStop_impl },
     { "_AUGraphClose", (void *)AUGraphClose_impl },
+    { "_DisposeAUGraph", (void *)AUGraphClose_impl },
     { "_AudioFileOpenWithCallbacks", (void *)AudioFileOpenWithCallbacks_impl },
     { "_AudioFileClose", (void *)AudioFileClose_impl },
     { "_AudioFileGetPropertyInfo", (void *)AudioFileGetPropertyInfo_impl },
@@ -891,6 +892,10 @@ static const fw_entry g_fw[] = {
     { "_pthread_cancel", (void *)chm_pthread_cancel },
     { "_pthread_setcancelstate", (void *)chm_pthread_setcancelstate },
     { "_dlclose", (void *)chm_dlclose_impl },
+    { "_hash_create", (void *)chm_hash_create },
+    { "_hash_search", (void *)chm_hash_search },
+    { "__dyld_register_func_for_remove_image", (void *)chm_dyld_register_remove_image },
+    { "__ZNKSt3__123__match_any_but_newlineIcE6__execERNS_7__stateIcEE", (void *)chm_match_any_but_newline },
     { "_asl_open", (void *)chm_asl_open },
     { "_asl_close", (void *)chm_asl_close },
     { "_asl_set", (void *)chm_asl_set },
@@ -907,6 +912,7 @@ static const fw_entry g_fw[] = {
     { "_lbase_setApolloSendResultCallback", (void *)chm_lbase_set_result_callback },
     { "_lbase_setApolloSendCommandCallback", (void *)chm_lbase_set_command_callback },
     { "_lbase_setApolloSendStructCallback", (void *)chm_lbase_set_struct_callback },
+    { "_lbase_setApolloSendResultBufferCallback", (void *)chm_lbase_set_result_struct_buffer_callback },
     { "_lbase_setApolloSendBufferCallback", (void *)chm_lbase_set_struct_buffer_callback },
     { "_lbase_setApolloSendResultStructCallback", (void *)chm_lbase_set_result_struct_callback },
     { "_lbase_setApolloSendResultStructBufferCallback", (void *)chm_lbase_set_result_struct_buffer_callback },
@@ -943,16 +949,16 @@ static const fw_entry g_fw[] = {
     { "__ZN7plcrash5async15dwarf_cfa_stateIyxE12eval_programEP21plcrash_async_mobjectyyPNS0_28plcrash_async_dwarf_cie_infoEPNS0_16gnu_ehptr_readerIyEEPK23plcrash_async_byteordermlm", (void *)chm_plcrash_cfa_state_eval64 },
     { "__ZN7plcrash5async33plcrash_async_dwarf_cie_info_initIjEE15plcrash_error_tPNS0_28plcrash_async_dwarf_cie_infoEP21plcrash_async_mobjectPK23plcrash_async_byteorderPNS0_16gnu_ehptr_readerIT_EEm", (void *)chm_plcrash_cie_init32 },
     { "__ZN7plcrash5async33plcrash_async_dwarf_cie_info_initIyEE15plcrash_error_tPNS0_28plcrash_async_dwarf_cie_infoEP21plcrash_async_mobjectPK23plcrash_async_byteorderPNS0_16gnu_ehptr_readerIT_EEm", (void *)chm_plcrash_cie_init64 },
-    { "__ZN7plcrash5async33plcrash_async_dwarf_fde_info_initIjEE15plcrash_error_tPNS0_28plcrash_async_dwarf_fde_infoEP21plcrash_async_mobjectPK23plcrash_async_byteordermb", (void *)chm_plcrash_fde_init32 },
-    { "__ZN7plcrash5async33plcrash_async_dwarf_fde_info_initIyEE15plcrash_error_tPNS0_28plcrash_async_dwarf_fde_infoEP21plcrash_async_mobjectPK23plcrash_async_byteordermb", (void *)chm_plcrash_fde_init64 },
+    { "__ZN7plcrash5async33plcrash_async_dwarf_fde_info_initIjEE15plcrash_error_tPNS0_28plcrash_async_dwarf_fde_infoEP21plcrash_async_mobjectPK29Flurryplcrash_async_byteordermb", (void *)chm_plcrash_fde_init32 },
+    { "__ZN7plcrash5async33plcrash_async_dwarf_fde_info_initIyEE15plcrash_error_tPNS0_28plcrash_async_dwarf_fde_infoEP21plcrash_async_mobjectPK29Flurryplcrash_async_byteordermb", (void *)chm_plcrash_fde_init64 },
     { "__ZN7plcrash6Flurry5async15dwarf_cfa_stateIjiE11apply_stateEjPNS1_28plcrash_async_dwarf_cie_infoEPK26plcrash_async_thread_statePK29Flurryplcrash_async_byteorderPS6_", (void *)chm_plcrash_flurry_cfa_apply32 },
     { "__ZN7plcrash6Flurry5async15dwarf_cfa_stateIyxE11apply_stateEjPNS1_28plcrash_async_dwarf_cie_infoEPK26plcrash_async_thread_statePK29Flurryplcrash_async_byteorderPS6_", (void *)chm_plcrash_flurry_cfa_apply64 },
     { "__ZN7plcrash6Flurry5async15dwarf_cfa_stateIjiE12eval_programEP21plcrash_async_mobjectjjPNS1_28plcrash_async_dwarf_cie_infoEPNS1_16gnu_ehptr_readerIjEEPK29Flurryplcrash_async_byteordermlm", (void *)chm_plcrash_flurry_cfa_eval32 },
     { "__ZN7plcrash6Flurry5async15dwarf_cfa_stateIyxE12eval_programEP21plcrash_async_mobjectyyPNS1_28plcrash_async_dwarf_cie_infoEPNS1_16gnu_ehptr_readerIyEEPK29Flurryplcrash_async_byteordermlm", (void *)chm_plcrash_flurry_cfa_eval64 },
-    { "__ZN7plcrash6Flurry5async33plcrash_async_dwarf_cie_info_initIjEE15plcrash_error_tPNS1_28plcrash_async_dwarf_cie_infoEP21plcrash_async_mobjectPK23plcrash_async_byteorderPNS1_16gnu_ehptr_readerIT_EEm", (void *)chm_plcrash_flurry_cie_init32 },
-    { "__ZN7plcrash6Flurry5async33plcrash_async_dwarf_cie_info_initIyEE15plcrash_error_tPNS1_28plcrash_async_dwarf_cie_infoEP21plcrash_async_mobjectPK23plcrash_async_byteorderPNS1_16gnu_ehptr_readerIT_EEm", (void *)chm_plcrash_flurry_cie_init64 },
-    { "__ZN7plcrash6Flurry5async33plcrash_async_dwarf_fde_info_initIjEE15plcrash_error_tPNS1_28plcrash_async_dwarf_fde_infoEP21plcrash_async_mobjectPK23plcrash_async_byteordermb", (void *)chm_plcrash_flurry_fde_init32 },
-    { "__ZN7plcrash6Flurry5async33plcrash_async_dwarf_fde_info_initIyEE15plcrash_error_tPNS1_28plcrash_async_dwarf_fde_infoEP21plcrash_async_mobjectPK23plcrash_async_byteordermb", (void *)chm_plcrash_flurry_fde_init64 },
+    { "__ZN7plcrash6Flurry5async33plcrash_async_dwarf_cie_info_initIjEE15plcrash_error_tPNS1_28plcrash_async_dwarf_cie_infoEP21plcrash_async_mobjectPK29Flurryplcrash_async_byteorderPNS1_16gnu_ehptr_readerIT_EEm", (void *)chm_plcrash_flurry_cie_init32 },
+    { "__ZN7plcrash6Flurry5async33plcrash_async_dwarf_cie_info_initIyEE15plcrash_error_tPNS1_28plcrash_async_dwarf_cie_infoEP21plcrash_async_mobjectPK29Flurryplcrash_async_byteorderPNS1_16gnu_ehptr_readerIT_EEm", (void *)chm_plcrash_flurry_cie_init64 },
+    { "__ZN7plcrash6Flurry5async33plcrash_async_dwarf_fde_info_initIjEE15plcrash_error_tPNS1_28plcrash_async_dwarf_fde_infoEP21plcrash_async_mobjectPK29Flurryplcrash_async_byteordermb", (void *)chm_plcrash_flurry_fde_init32 },
+    { "__ZN7plcrash6Flurry5async33plcrash_async_dwarf_fde_info_initIyEE15plcrash_error_tPNS1_28plcrash_async_dwarf_fde_infoEP21plcrash_async_mobjectPK29Flurryplcrash_async_byteordermb", (void *)chm_plcrash_flurry_fde_init64 },
     { "__ZN7plcrash6Flurry5async35plcrash_async_dwarf_expression_evalIjiEE15plcrash_error_tP21plcrash_async_mobjectjPK26plcrash_async_thread_statePK29Flurryplcrash_async_byteordermlmPT_mSD_", (void *)chm_plcrash_flurry_expression_eval32 },
     { "__ZN7plcrash6Flurry5async35plcrash_async_dwarf_expression_evalIyxEE15plcrash_error_tP21plcrash_async_mobjectjPK26plcrash_async_thread_statePK29Flurryplcrash_async_byteordermlmPT_mSD_", (void *)chm_plcrash_flurry_expression_eval64 },
     { "_objc_getProtocol", (void *)objc_getProtocol_impl },
@@ -1298,8 +1304,20 @@ static void *chm_host_symbol(const char *name)
         }
         mapped[out] = 0;
         void *symbol_address = dlsym(RTLD_DEFAULT, mapped);
+        if (!symbol_address) {
+            static void *cxx_lib;
+            if (!cxx_lib) cxx_lib = dlopen("libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
+            if (cxx_lib) symbol_address = dlsym(cxx_lib, mapped);
+        }
         if (!symbol_address) symbol_address = dlsym(RTLD_DEFAULT, name + 1);
         if (symbol_address) return symbol_address;
+    }
+    if (!strcmp(name, "__setjmp")) {
+        static const char *const candidates[] = {"sigsetjmp", "_setjmp", "setjmp"};
+        for (size_t i = 0; i < sizeof(candidates) / sizeof(*candidates); i++) {
+            void *jump = dlsym(RTLD_DEFAULT, candidates[i]);
+            if (jump) return jump;
+        }
     }
     if (!strcmp(symbol, "longjmp") || !strcmp(symbol, "setjmp"))
         return dlsym(RTLD_DEFAULT, symbol);
