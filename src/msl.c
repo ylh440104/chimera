@@ -228,14 +228,13 @@ static void msl_emit_buffer(msl_buffer *out, const char *argument)
     } else {
         snprintf(type, sizeof(type), "%s", space);
     }
-    while (*scan && isspace((unsigned char)*scan)) scan++;
+    while (*scan && (isspace((unsigned char)*scan) || *scan == '&' || *scan == '*')) scan++;
     i = 0;
     while (*scan && (isalnum((unsigned char)*scan) || *scan == '_') && i + 1 < sizeof(name)) name[i++] = *scan++;
     name[i] = 0;
     if (!type[0] || !name[0]) return;
     char glsl_type[64];
-    msl_printf(out, "layout(std140) uniform chm_buffer { %s %s; };
-",
+    msl_printf(out, "layout(std140) uniform chm_buffer { %s %s; };\n",
                msl_type_name(type, glsl_type, sizeof(glsl_type)), name);
 }
 
@@ -262,7 +261,7 @@ static void msl_translate_buffer_arguments(msl_buffer *out, const char *signatur
     }
 }
 
-static void msl_emit_stage_in(msl_buffer *out, const char *signature)
+static void msl_emit_stage_in(msl_buffer *out, const char *document, const char *signature)
 {
     const char *attribute = strstr(signature, "[[stage_in]]");
     if (!attribute) return;
@@ -274,7 +273,7 @@ static void msl_emit_stage_in(msl_buffer *out, const char *signature)
     while (start < attribute && *start && !isspace((unsigned char)*start) && i + 1 < sizeof(type)) type[i++] = *start++;
     type[i] = 0;
     if (!type[0]) return;
-    msl_collect_stage_fields(out, signature, type);
+    msl_collect_stage_fields(out, document, type);
 }
 
 char *msl_translate(const char *source, size_t length, const char *entry, char **error)
@@ -312,8 +311,8 @@ char *msl_translate(const char *source, size_t length, const char *entry, char *
     memset(&out, 0, sizeof(out));
     msl_puts(&out, "#version 310 es\nprecision highp float;\nprecision highp int;\n");
     msl_translate_buffer_arguments(&out, entry_line);
+    msl_emit_stage_in(&out, clean, entry_line);
     msl_puts(&out, "void main()\n{\n");
-    msl_emit_stage_in(&out, entry_line);
     const char *body = strchr(signature_end, '{');
     const char *body_end = body ? strrchr(body, '}') : NULL;
     if (!body || !body_end) {
