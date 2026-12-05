@@ -1,5 +1,6 @@
 #include "chm_session.h"
 #include "chm_scene.h"
+#include <ctype.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -534,6 +535,63 @@ static void *object_get_indexed_ivars_impl(void *object)
     return object ? (char *)object + 16 : NULL;
 }
 
+static void chm_memset_pattern16(void *destination, const void *pattern, size_t length)
+{
+    unsigned char *out = destination;
+    for (size_t i = 0; i < length; i++) out[i] = ((const unsigned char *)pattern)[i % 16];
+}
+
+static size_t chm_strlcpy(char *destination, const char *source, size_t capacity)
+{
+    size_t length = strlen(source);
+    if (capacity) {
+        size_t copy = length + 1 < capacity ? length + 1 : capacity;
+        memcpy(destination, source, copy);
+        destination[copy - 1] = 0;
+    }
+    return length;
+}
+
+static int chm_lower(int character) { return tolower(character); }
+static int chm_upper(int character) { return toupper(character); }
+
+static int32_t chm_atomic_add32(int32_t *value, int32_t amount)
+{
+    return __atomic_fetch_add(value, amount, __ATOMIC_SEQ_CST);
+}
+
+static int64_t chm_atomic_add64(int64_t *value, int64_t amount)
+{
+    return __atomic_fetch_add(value, amount, __ATOMIC_SEQ_CST);
+}
+
+static signed char chm_atomic_cas32(int32_t *value, int32_t expected, int32_t desired)
+{
+    return __atomic_compare_exchange_n(value, &expected, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+}
+
+static signed char chm_atomic_cas_ptr(void *value, void *expected, void *desired)
+{
+    return __atomic_compare_exchange_n((void **)value, &expected, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+}
+
+static void chm_memory_barrier(void)
+{
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+}
+
+static void chm_spin_lock(int32_t *lock)
+{
+    while (__atomic_exchange_n(lock, 1, __ATOMIC_ACQUIRE)) {
+        while (__atomic_load_n(lock, __ATOMIC_RELAXED)) { }
+    }
+}
+
+static void chm_spin_unlock(int32_t *lock)
+{
+    __atomic_store_n(lock, 0, __ATOMIC_RELEASE);
+}
+
 static const fw_entry g_fw[] = {
     { "_CFCopyHomeDirectoryURLForUser", (void *)CFCopyHomeDirectoryURLForUser_impl },
     { "_CFCopySystemVersionDictionary", (void *)CFCopySystemVersionDictionary_impl },
@@ -726,6 +784,19 @@ static const fw_entry g_fw[] = {
     { "_mach_timebase_info", (void *)chm_timebase_info },
     { "_mach_host_self", (void *)chm_host_self },
     { "_mach_thread_self", (void *)chm_thread_self },
+    { "_memset_pattern16", (void *)chm_memset_pattern16 },
+    { "_strlcpy", (void *)chm_strlcpy },
+    { "__tolower", (void *)chm_lower },
+    { "__toupper", (void *)chm_upper },
+    { "_OSAtomicAdd32", (void *)chm_atomic_add32 },
+    { "_OSAtomicAdd32Barrier", (void *)chm_atomic_add32 },
+    { "_OSAtomicAdd64Barrier", (void *)chm_atomic_add64 },
+    { "_OSAtomicCompareAndSwap32", (void *)chm_atomic_cas32 },
+    { "_OSAtomicCompareAndSwap32Barrier", (void *)chm_atomic_cas32 },
+    { "_OSAtomicCompareAndSwapPtrBarrier", (void *)chm_atomic_cas_ptr },
+    { "_OSMemoryBarrier", (void *)chm_memory_barrier },
+    { "_OSSpinLockLock", (void *)chm_spin_lock },
+    { "_OSSpinLockUnlock", (void *)chm_spin_unlock },
     { "_objc_getProtocol", (void *)objc_getProtocol_impl },
     { "_object_getIndexedIvars", (void *)object_get_indexed_ivars_impl },
     { "_mach_port_allocate", (void *)chm_mach_port_allocate },
@@ -824,6 +895,156 @@ static void *chm_open_host_library(const char *path)
     return handle;
 }
 
+static const char *host_libc_names[] = {
+    "_tolower",
+    "_toupper",
+    "accept",
+    "acosf",
+    "asinf",
+    "asprintf",
+    "atanf",
+    "atof",
+    "atoi",
+    "atol",
+    "atoll",
+    "bind",
+    "bsearch",
+    "chmod",
+    "clock",
+    "connect",
+    "cosf",
+    "difftime",
+    "div",
+    "dup",
+    "exp",
+    "exp10f",
+    "exp2f",
+    "expf",
+    "fegetenv",
+    "fesetenv",
+    "flock",
+    "fmod",
+    "fmodf",
+    "fork",
+    "freeaddrinfo",
+    "freeifaddrs",
+    "freelocale",
+    "fsync",
+    "ftruncate",
+    "gai_strerror",
+    "getaddrinfo",
+    "getcwd",
+    "geteuid",
+    "gethostbyaddr",
+    "gethostbyname",
+    "gethostbyname2",
+    "gethostname",
+    "getifaddrs",
+    "getnameinfo",
+    "getpagesize",
+    "getpeername",
+    "getppid",
+    "getrlimit",
+    "getrusage",
+    "getsockname",
+    "getsockopt",
+    "getuid",
+    "gmtime",
+    "gmtime_r",
+    "if_nametoindex",
+    "inet_addr",
+    "inet_ntoa",
+    "inet_ntop",
+    "inet_pton",
+    "ioctl",
+    "isatty",
+    "ldexp",
+    "ldexpf",
+    "link",
+    "listen",
+    "localtime",
+    "log",
+    "log10f",
+    "log2f",
+    "logb",
+    "logf",
+    "lstat",
+    "madvise",
+    "memset_pattern16",
+    "mkstemp",
+    "mktime",
+    "modf",
+    "modff",
+    "nanosleep",
+    "newlocale",
+    "pclose",
+    "perror",
+    "poll",
+    "popen",
+    "powf",
+    "qsort",
+    "raise",
+    "rand",
+    "random",
+    "recv",
+    "recvfrom",
+    "recvmsg",
+    "rename",
+    "rmdir",
+    "scalbn",
+    "select",
+    "send",
+    "sendmsg",
+    "sendto",
+    "setlocale",
+    "setsockopt",
+    "shutdown",
+    "sigaction",
+    "sigaltstack",
+    "sinf",
+    "socket",
+    "socketpair",
+    "sprintf",
+    "statfs",
+    "statvfs",
+    "strcasecmp",
+    "strchr",
+    "strerror_r",
+    "strftime",
+    "strlcpy",
+    "strncasecmp",
+    "strncat",
+    "strncpy",
+    "strnlen",
+    "strpbrk",
+    "strrchr",
+    "strspn",
+    "strtok_r",
+    "strtol",
+    "strtoul",
+    "sysconf",
+    "tanf",
+    "tolower",
+    "toupper",
+    "truncate",
+    "uname",
+    "vfprintf",
+};
+
+static int host_libc_symbol(const char *name)
+{
+    int low = 0;
+    int high = (int)(sizeof(host_libc_names) / sizeof(*host_libc_names)) - 1;
+    while (low <= high) {
+        int mid = (low + high) / 2;
+        int order = strcmp(host_libc_names[mid], name);
+        if (!order) return 1;
+        if (order < 0) low = mid + 1;
+        else high = mid - 1;
+    }
+    return 0;
+}
+
 int chm_framework_source_kind(void *type)
 {
     if (type == &g_dst_timer) return 2;
@@ -880,6 +1101,10 @@ static void *chm_host_symbol(const char *name)
     if (!strcmp(name, "___gxx_personality_v0")) return dlsym(RTLD_DEFAULT, "__gxx_personality_v0");
     if (!strcmp(name, "___cxa_pure_virtual")) return dlsym(RTLD_DEFAULT, "__cxa_pure_virtual");
     if (!strcmp(name, "___cxa_throw")) return dlsym(RTLD_DEFAULT, "__cxa_throw");
+    if (host_libc_symbol(symbol)) {
+        void *host_address = dlsym(RTLD_DEFAULT, symbol);
+        if (host_address) return host_address;
+    }
     if (!strncmp(symbol, "pthread_", 8) || !strncmp(symbol, "sem_", 4) ||
         !strncmp(symbol, "posix_", 6) || !strncmp(symbol, "gettimeofday", 12) ||
         !strncmp(symbol, "clock_gettime", 13) || !strncmp(symbol, "clock_getres", 12))
