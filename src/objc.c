@@ -156,6 +156,7 @@ void chm_objc_reconcile_classes(chm_session *s)
 }
 
 #include "objc_methods.inc"
+#include "objc_extra.inc"
 
 #define CHM_TRACE_RING 48
 
@@ -713,6 +714,28 @@ void *chm_objc_session_lookup(chm_session *s, const char *name)
         const char *name;
         void *addr;
     } table[] = {
+        { "_class_addIvar", class_add_ivar_impl },
+        { "_class_addProperty", class_add_property_impl },
+        { "_class_addProtocol", class_add_protocol_impl },
+        { "_class_copyIvarList", class_copy_ivars_impl },
+        { "_class_copyPropertyList", class_copy_properties_impl },
+        { "_class_getInstanceVariable", class_ivar_impl },
+        { "_class_replaceMethod", class_replace_method_impl },
+        { "_ivar_getOffset", ivar_offset_impl },
+        { "_object_getIvar", object_get_ivar_impl },
+        { "_object_setIvar", object_set_ivar_impl },
+        { "_method_setImplementation", method_set_imp_impl },
+        { "_protocol_getMethodDescription", protocol_method_description },
+        { "_objc_loadWeak", load_weak_impl },
+        { "_objc_setProperty", set_property_impl },
+        { "_objc_msgSendSuper", (void *)chm_objc_msgSendSuper2_trampoline },
+        { "_exception_raise", exception_raise_impl },
+        { "_exception_raise_state", exception_raise_impl },
+        { "_exception_raise_state_identity", exception_raise_impl },
+        { "_objc_exception_rethrow", objc_terminate_impl },
+        { "_objc_terminate", objc_terminate_impl },
+        { "_NSGetUncaughtExceptionHandler", uncaught_handler_impl },
+        { "_imp_implementationWithBlock", imp_from_block_impl },
         { "_class_getSuperclass", class_superclass_impl },
         { "_sel_getUid", sel_get_uid_impl },
         { "_class_respondsToSelector", class_responds_impl },

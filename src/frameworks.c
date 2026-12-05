@@ -1,9 +1,17 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include "chm_session.h"
 #include "chm_scene.h"
 #include <ctype.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <semaphore.h>
+#include <malloc.h>
+#include <stdarg.h>
+#include <sys/mman.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -553,6 +561,7 @@ static size_t chm_strlcpy(char *destination, const char *source, size_t capacity
 }
 
 static int chm_lower(int character) { return tolower(character); }
+#include "darwin_misc.inc"
 static int chm_upper(int character) { return toupper(character); }
 
 static int32_t chm_atomic_add32(int32_t *value, int32_t amount)
@@ -797,6 +806,51 @@ static const fw_entry g_fw[] = {
     { "_OSMemoryBarrier", (void *)chm_memory_barrier },
     { "_OSSpinLockLock", (void *)chm_spin_lock },
     { "_OSSpinLockUnlock", (void *)chm_spin_unlock },
+    { "_malloc_size", (void *)chm_malloc_size },
+    { "_arc4random_uniform", (void *)chm_arc4random_uniform },
+    { "_exp10", (void *)chm_exp10 },
+    { "_exp10f", (void *)chm_exp10f },
+    { "_sincos_stret", (void *)chm_sincos_stret },
+    { "_sincosf_stret", (void *)chm_sincosf_stret },
+    { "___maskrune", (void *)chm_maskrune },
+    { "___snprintf_chk", (void *)chm_snprintf_chk },
+    { "___vsnprintf_chk", (void *)chm_vsnprintf_chk },
+    { "___strlcpy_chk", (void *)chm_strlcpy_chk },
+    { "_semaphore_create", (void *)chm_semaphore_create },
+    { "_semaphore_destroy", (void *)chm_semaphore_destroy },
+    { "_semaphore_signal", (void *)chm_semaphore_signal },
+    { "_semaphore_wait", (void *)chm_semaphore_wait },
+    { "_pthread_from_mach_thread_np", (void *)chm_pthread_from_mach_thread },
+    { "_pthread_get_stackaddr_np", (void *)chm_pthread_stack_address },
+    { "_pthread_threadid_np", (void *)chm_pthread_threadid },
+    { "_clock_gettime_nsec_np", (void *)chm_clock_gettime_nsec_np },
+    { "_vm_allocate", (void *)chm_vm_allocate },
+    { "_vm_deallocate", (void *)chm_vm_deallocate },
+    { "_vm_map", (void *)chm_vm_map },
+    { "_vm_read_overwrite", (void *)chm_vm_read_overwrite },
+    { "_host_page_size", (void *)chm_host_page_size },
+    { "_host_info", (void *)chm_host_info },
+    { "_host_statistics", (void *)chm_host_statistics },
+    { "_task_threads", (void *)chm_task_threads },
+    { "_task_get_exception_ports", (void *)chm_task_exception_ports },
+    { "_task_swap_exception_ports", (void *)chm_task_exception_ports },
+    { "_thread_get_state", (void *)chm_thread_failure },
+    { "_thread_info", (void *)chm_thread_failure },
+    { "_thread_get_exception_ports", (void *)chm_task_exception_ports },
+    { "_thread_swap_exception_ports", (void *)chm_task_exception_ports },
+    { "_thread_resume", (void *)chm_thread_resume },
+    { "_thread_suspend", (void *)chm_thread_suspend },
+    { "_CGAffineTransformConcat", (void *)chm_affine_concat },
+    { "_CGAffineTransformInvert", (void *)chm_affine_invert },
+    { "_CGAffineTransformMakeRotation", (void *)chm_affine_make_rotation },
+    { "_CGAffineTransformMakeScale", (void *)chm_affine_make_scale },
+    { "_CGRectGetMinX", (void *)chm_rect_min_x },
+    { "_CGRectGetMinY", (void *)chm_rect_min_y },
+    { "_CGRectInset", (void *)chm_rect_inset },
+    { "_CGRectUnion", (void *)chm_rect_union },
+    { "_CFUUIDCreate", (void *)chm_uuid_create },
+    { "_CFUUIDCreateFromUUIDBytes", (void *)chm_uuid_from_bytes },
+    { "_CFUUIDGetUUIDBytes", (void *)chm_uuid_get_bytes },
     { "_objc_getProtocol", (void *)objc_getProtocol_impl },
     { "_object_getIndexedIvars", (void *)object_get_indexed_ivars_impl },
     { "_mach_port_allocate", (void *)chm_mach_port_allocate },
@@ -1031,6 +1085,53 @@ static const char *host_libc_names[] = {
     "vfprintf",
 };
 
+static const char *const host_extra_names[] = {
+    "__cxa_allocate_exception",
+    "__cxa_begin_catch",
+    "__cxa_call_unexpected",
+    "__cxa_current_exception_type",
+    "__cxa_demangle",
+    "__cxa_end_catch",
+    "__cxa_free_exception",
+    "__cxa_guard_abort",
+    "__cxa_guard_acquire",
+    "__cxa_guard_release",
+    "__cxa_rethrow",
+    "__dynamic_cast",
+    "__udivti3",
+    "atexit",
+    "backtrace",
+    "backtrace_symbols",
+    "execl",
+    "fsetpos",
+    "getprogname",
+    "getpwuid",
+    "getpwuid_r",
+    "gzclose",
+    "gzopen",
+    "gzread",
+    "pthread_cancel",
+    "pthread_setcancelstate",
+    "removexattr",
+    "sched_get_priority_max",
+    "sched_get_priority_min",
+    "sched_yield",
+    "setjmp",
+    "setxattr",
+    "tcflush",
+    "tcgetattr",
+    "tcsetattr",
+    "utime",
+    "wcslen",
+    "wcstombs",
+};
+
+static int host_extra_symbol(const char *name)
+{
+    for (size_t i = 0; i < sizeof(host_extra_names) / sizeof(*host_extra_names); i++)
+        if (strcmp(host_extra_names[i], name) == 0) return 1;
+    return 0;
+}
 static int host_libc_symbol(const char *name)
 {
     int low = 0;
@@ -1071,7 +1172,7 @@ static void *chm_host_symbol(const char *name)
     if (!strncmp(symbol, "zlib", 4) || !strncmp(symbol, "inflate", 7) ||
         !strncmp(symbol, "deflate", 7) || !strncmp(symbol, "compress", 8) ||
         !strncmp(symbol, "uncompress", 10) || !strncmp(symbol, "crc32", 5) ||
-        !strncmp(symbol, "adler32", 7)) {
+        !strncmp(symbol, "gz", 2) || !strncmp(symbol, "adler32", 7)) {
         if (!zlib_lib) zlib_lib = dlopen("libz.so", RTLD_NOW | RTLD_GLOBAL);
         if (!zlib_lib) zlib_lib = dlopen("/system/lib64/libz.so", RTLD_NOW | RTLD_GLOBAL);
         return zlib_lib ? dlsym(zlib_lib, symbol) : NULL;
@@ -1101,7 +1202,7 @@ static void *chm_host_symbol(const char *name)
     if (!strcmp(name, "___gxx_personality_v0")) return dlsym(RTLD_DEFAULT, "__gxx_personality_v0");
     if (!strcmp(name, "___cxa_pure_virtual")) return dlsym(RTLD_DEFAULT, "__cxa_pure_virtual");
     if (!strcmp(name, "___cxa_throw")) return dlsym(RTLD_DEFAULT, "__cxa_throw");
-    if (host_libc_symbol(symbol)) {
+    if (host_libc_symbol(symbol) || host_extra_symbol(symbol)) {
         void *host_address = dlsym(RTLD_DEFAULT, symbol);
         if (host_address) return host_address;
     }
