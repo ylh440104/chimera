@@ -126,12 +126,34 @@ static int pointer_in_session_images(chm_session *s, uint64_t pointer)
     return 0;
 }
 
+static chm_objc_class *correct_class_pointer(chm_objc_class *c)
+{
+    int i;
+    if (!c) return NULL;
+    if (chm_foundation_class_ro(c)) return c;
+    if (pointer_in_session_images(g_active_session, (uint64_t)(uintptr_t)c)) return c;
+    if (!g_active_session) return c;
+    for (i = 0; i < g_active_session->image_count; i++) {
+        chm_image *img = &g_active_session->images[i];
+        uint64_t slide = img->slide;
+        uint64_t corrected = (uint64_t)(uintptr_t)c - slide;
+        if (corrected >= img->vm_min && corrected < img->vm_max) {
+            chm_session_log(g_active_session,
+                            "class pointer %p looks double slid in image[%d], corrected to %p",
+                            (void *)c, i, (void *)(uintptr_t)corrected);
+            return (chm_objc_class *)(uintptr_t)corrected;
+        }
+    }
+    return c;
+}
+
 static size_t reconcile_class(chm_objc_class *c, int depth)
 {
     chm_class_ro *ro;
     size_t start, size, own, super_size;
 
     if (!c || depth > 32) return 0;
+    c = correct_class_pointer(c);
     if (!chm_foundation_class_ro(c) && !pointer_in_session_images(g_active_session, (uint64_t)(uintptr_t)c)) {
         if (g_active_session && depth < 2)
             chm_session_log(g_active_session, "class %p is outside every image, skipped", (void *)c);
@@ -141,6 +163,13 @@ static size_t reconcile_class(chm_objc_class *c, int depth)
         if (g_class_sizes[i].cls == c) return g_class_sizes[i].size;
     ro = ro_of(c);
     if (!ro) return 0;
+    if (c->superclass && !chm_foundation_class_ro(c->superclass) &&
+        !pointer_in_session_images(g_active_session, (uint64_t)(uintptr_t)c->superclass)) {
+        chm_objc_class *fixed = correct_class_pointer(c->superclass);
+        if (fixed != c->superclass && pointer_in_session_images(g_active_session, (uint64_t)(uintptr_t)fixed)) {
+            c->superclass = fixed;
+        }
+    }
     if (c->superclass &&
         !chm_foundation_class_ro(c->superclass) &&
         !pointer_in_session_images(g_active_session, (uint64_t)(uintptr_t)c->superclass)) {
