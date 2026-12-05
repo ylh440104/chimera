@@ -50,7 +50,7 @@ int main(void)
         "    return u.mvp[vid];\n"
         "}\n";
     glsl = msl_translate(uniform_source, strlen(uniform_source), "vs_uniform", &error);
-    expect(glsl, "layout(std140) uniform chm_buffer_0 { U u; };", "buffer uniform");
+    expect(glsl, "layout(std140) uniform chm_buffer { U u; };", "buffer uniform");
     expect(glsl, "u.mvp", "buffer usage");
     free(glsl);
     free(error);

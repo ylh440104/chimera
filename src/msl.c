@@ -208,44 +208,73 @@ static void msl_collect_stage_fields(msl_buffer *out, const char *source, const 
     }
 }
 
+static void msl_emit_buffer(msl_buffer *out, const char *argument)
+{
+    char space[64] = {0};
+    char type[128] = {0};
+    char name[128] = {0};
+    const char *scan = argument;
+    while (*scan && isspace((unsigned char)*scan)) scan++;
+    size_t i = 0;
+    while (*scan && !isspace((unsigned char)*scan) && i + 1 < sizeof(space)) space[i++] = *scan++;
+    space[i] = 0;
+    while (*scan && isspace((unsigned char)*scan)) scan++;
+    int address_space = !strcmp(space, "constant") || !strcmp(space, "device") ||
+                        !strcmp(space, "thread") || !strcmp(space, "threadgroup");
+    if (address_space) {
+        i = 0;
+        while (*scan && !isspace((unsigned char)*scan) && i + 1 < sizeof(type)) type[i++] = *scan++;
+        type[i] = 0;
+    } else {
+        snprintf(type, sizeof(type), "%s", space);
+    }
+    while (*scan && isspace((unsigned char)*scan)) scan++;
+    i = 0;
+    while (*scan && (isalnum((unsigned char)*scan) || *scan == '_') && i + 1 < sizeof(name)) name[i++] = *scan++;
+    name[i] = 0;
+    if (!type[0] || !name[0]) return;
+    char glsl_type[64];
+    msl_printf(out, "layout(std140) uniform chm_buffer { %s %s; };
+",
+               msl_type_name(type, glsl_type, sizeof(glsl_type)), name);
+}
+
 static void msl_translate_buffer_arguments(msl_buffer *out, const char *signature)
 {
-    const char *cursor = signature;
-    while ((cursor = strstr(cursor, "[[buffer(")) != NULL) {
-        int slot = atoi(cursor + strlen("[[buffer("));
-        const char *decl_start = cursor;
-        while (decl_start > signature && decl_start[-1] != ',' && decl_start[-1] != '(') decl_start--;
-        char declaration[256];
-        size_t length = (size_t)(cursor - decl_start);
-        if (length >= sizeof(declaration)) length = sizeof(declaration) - 1;
-        memcpy(declaration, decl_start, length);
-        declaration[length] = 0;
-        char *name = NULL;
-        for (size_t i = length; i > 0; i--) {
-            if (declaration[i - 1] == ' ' || declaration[i - 1] == '&' || declaration[i - 1] == '*') {
-                name = declaration + i;
-                break;
-            }
+    const char *open = strchr(signature, '(');
+    const char *close = open ? strchr(open, ')') : NULL;
+    if (!open || !close) return;
+    const char *argument = open + 1;
+    while (argument < close) {
+        const char *comma = argument;
+        while (comma < close && *comma != ',') comma++;
+        char text[512];
+        size_t length = (size_t)(comma - argument);
+        if (length >= sizeof(text)) length = sizeof(text) - 1;
+        memcpy(text, argument, length);
+        text[length] = 0;
+        if (strstr(text, "[[buffer(")) {
+            char *attribute = strstr(text, "[[");
+            if (attribute) *attribute = 0;
+            msl_emit_buffer(out, text);
         }
-        if (!name) name = declaration;
-        while (*name == ' ' || *name == '&' || *name == '*') name++;
-        size_t type_end = 0;
-        while (declaration[type_end] && !isspace((unsigned char)declaration[type_end])) type_end++;
-        char type[128];
-        size_t type_length = type_end < sizeof(type) - 1 ? type_end : sizeof(type) - 1;
-        memcpy(type, declaration, type_length);
-        type[type_length] = 0;
-        char clean[128];
-        if (!strncmp(type, "constant", 8)) {
-            memmove(clean, type + 8, strlen(type + 8) + 1);
-        } else {
-            snprintf(clean, sizeof(clean), "%s", type);
-        }
-        char glsl_type[64];
-        msl_printf(out, "layout(std140) uniform chm_buffer_%d { %s %s; };\n", slot,
-                   msl_type_name(clean, glsl_type, sizeof(glsl_type)), name);
-        cursor += 9;
+        argument = comma + 1;
     }
+}
+
+static void msl_emit_stage_in(msl_buffer *out, const char *signature)
+{
+    const char *attribute = strstr(signature, "[[stage_in]]");
+    if (!attribute) return;
+    const char *start = attribute;
+    while (start > signature && start[-1] != '(' && start[-1] != ',') start--;
+    while (start < attribute && isspace((unsigned char)*start)) start++;
+    char type[128];
+    size_t i = 0;
+    while (start < attribute && *start && !isspace((unsigned char)*start) && i + 1 < sizeof(type)) type[i++] = *start++;
+    type[i] = 0;
+    if (!type[0]) return;
+    msl_collect_stage_fields(out, signature, type);
 }
 
 char *msl_translate(const char *source, size_t length, const char *entry, char **error)
@@ -284,19 +313,7 @@ char *msl_translate(const char *source, size_t length, const char *entry, char *
     msl_puts(&out, "#version 310 es\nprecision highp float;\nprecision highp int;\n");
     msl_translate_buffer_arguments(&out, entry_line);
     msl_puts(&out, "void main()\n{\n");
-    const char *stage_in = strstr(entry_line, "[[stage_in]]");
-    if (stage_in) {
-        char struct_name[128];
-        const char *type_start = entry_line + (is_vertex ? 6 : 8);
-        while (*type_start && isspace((unsigned char)*type_start)) type_start++;
-        size_t type_length = 0;
-        while (type_start[type_length] && (isalnum((unsigned char)type_start[type_length]) || type_start[type_length] == '_')) type_length++;
-        if (type_length && type_length < sizeof(struct_name)) {
-            memcpy(struct_name, type_start, type_length);
-            struct_name[type_length] = 0;
-            msl_collect_stage_fields(&out, clean, struct_name);
-        }
-    }
+    msl_emit_stage_in(&out, entry_line);
     const char *body = strchr(signature_end, '{');
     const char *body_end = body ? strrchr(body, '}') : NULL;
     if (!body || !body_end) {
@@ -305,7 +322,6 @@ char *msl_translate(const char *source, size_t length, const char *entry, char *
         if (error) *error = strdup("entry body not found");
         return NULL;
     }
-    msl_puts(&out, "chm_body:\n");
     {
         msl_buffer translated;
         memset(&translated, 0, sizeof(translated));
