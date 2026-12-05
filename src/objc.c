@@ -114,17 +114,43 @@ static size_t class_size(chm_objc_class *c)
     return ro ? (size_t)ro->instance_size : 0;
 }
 
+static int pointer_in_session_images(chm_session *s, uint64_t pointer)
+{
+    int i;
+    if (!s) return 0;
+    for (i = 0; i < s->image_count; i++) {
+        uint64_t start = s->images[i].vm_min + s->images[i].slide;
+        uint64_t end = s->images[i].vm_max + s->images[i].slide;
+        if (pointer >= start && pointer < end) return 1;
+    }
+    return 0;
+}
+
 static size_t reconcile_class(chm_objc_class *c, int depth)
 {
     chm_class_ro *ro;
     size_t start, size, own, super_size;
 
     if (!c || depth > 32) return 0;
+    if (!chm_foundation_class_ro(c) && !pointer_in_session_images(g_active_session, (uint64_t)(uintptr_t)c)) {
+        if (g_active_session && depth < 2)
+            chm_session_log(g_active_session, "class %p is outside every image, skipped", (void *)c);
+        return 0;
+    }
     for (int i = 0; i < g_class_size_count; i++)
         if (g_class_sizes[i].cls == c) return g_class_sizes[i].size;
     ro = ro_of(c);
     if (!ro) return 0;
-    super_size = c->superclass ? reconcile_class(c->superclass, depth + 1) : 0;
+    if (c->superclass &&
+        !chm_foundation_class_ro(c->superclass) &&
+        !pointer_in_session_images(g_active_session, (uint64_t)(uintptr_t)c->superclass)) {
+        if (g_active_session)
+            chm_session_log(g_active_session, "class %s has superclass %p outside every image",
+                            class_name_of(c), (void *)c->superclass);
+        super_size = 0;
+    } else {
+        super_size = c->superclass ? reconcile_class(c->superclass, depth + 1) : 0;
+    }
     start = ro->instance_start;
     size = ro->instance_size;
     own = size > start ? size - start : size;
