@@ -351,6 +351,7 @@ void chm_session_destroy(chm_session *s)
 
 void chm_session_log(chm_session *s, const char *fmt, ...)
 {
+    if (!s) return;
     chm_guest_lock();
     va_list ap;
     char line[512];
