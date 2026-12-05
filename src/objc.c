@@ -648,12 +648,79 @@ static int set_hook_get_class(void *hook, void **previous)
     return 1;
 }
 
+
+static void *class_superclass_impl(void *cls)
+{
+    return cls ? ((chm_objc_class *)cls)->superclass : NULL;
+}
+
+static void *sel_get_uid_impl(const char *name)
+{
+    return sel_register_impl(name);
+}
+
+static signed char class_responds_impl(void *cls, void *selector)
+{
+    return instance_method((chm_objc_class *)cls, (const char *)selector) ? 1 : 0;
+}
+
+static signed char class_conforms_impl(void *cls, void *protocol)
+{
+    (void)cls;
+    return protocol ? 1 : 0;
+}
+
+static void *construct_instance_impl(void *cls, void *bytes, size_t extra)
+{
+    void *object = alloc_impl(cls);
+    (void)bytes;
+    (void)extra;
+    return object;
+}
+
+static void *allocate_object_impl(void *cls, size_t extra)
+{
+    (void)extra;
+    return alloc_impl(cls);
+}
+
+static void *get_size_alignment_impl(const char *type, size_t *size, size_t *alignment)
+{
+    size_t width = 8;
+    size_t align = 8;
+    if (type && type[0] == 'c') width = 1;
+    else if (type && type[0] == 's') width = 2;
+    else if (type && type[0] == 'i') { width = 4; align = 4; }
+    else if (type && type[0] == 'I') { width = 4; align = 4; }
+    else if (type && type[0] == 'f') { width = 4; align = 4; }
+    else if (type && type[0] == 'q') { width = 8; }
+    else if (type && type[0] == 'd') { width = 8; }
+    if (size) *size = width;
+    if (alignment) *alignment = align;
+    if (!type) return NULL;
+    while (*type && *type != '}') type++;
+    return (void *)type;
+}
+
+static void ns_logv_impl(void *arguments)
+{
+    (void)arguments;
+}
+
 void *chm_objc_session_lookup(chm_session *s, const char *name)
 {
     static const struct {
         const char *name;
         void *addr;
     } table[] = {
+        { "_class_getSuperclass", class_superclass_impl },
+        { "_sel_getUid", sel_get_uid_impl },
+        { "_class_respondsToSelector", class_responds_impl },
+        { "_class_conformsToProtocol", class_conforms_impl },
+        { "_objc_constructInstance", construct_instance_impl },
+        { "_NSAllocateObject", allocate_object_impl },
+        { "_NSGetSizeAndAlignment", get_size_alignment_impl },
+        { "_NSLogv", ns_logv_impl },
         { "_class_addMethod", add_method },
         { "_class_getInstanceMethod", instance_method },
         { "_class_getClassMethod", meta_method },

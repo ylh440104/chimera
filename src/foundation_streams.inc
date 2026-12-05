@@ -509,3 +509,27 @@ static void *cf_proxy_settings(void)
 {
     return fo_dict_new();
 }
+
+static void *cf_dictionary_create(void *allocator, const void **keys, const void **values, long count, const void *callbacks)
+{
+    (void)allocator;
+    (void)callbacks;
+    if (count < 0 || count > 1024 * 1024) return NULL;
+    fo_dict *dictionary = fo_dict_new();
+    if (!dictionary) return NULL;
+    for (long i = 0; i < count; i++) {
+        if (!keys || !values || !keys[i] || !values[i]) continue;
+        d_set(dictionary, NULL, (void *)values[i], (void *)keys[i]);
+    }
+    return dictionary;
+}
+
+static void *cf_locale_current(void)
+{
+    return singleton("__cf_locale_current", "NSLocale");
+}
+
+static void *cf_bundle_info_dictionary(void)
+{
+    return bundle_metadata(NULL);
+}

@@ -212,6 +212,10 @@ static void *cf_array_create(void *allocator, const void **values, long count, c
 }
 
 static long cf_array_count(void *object) { return fo_is_array(object) ? (long)((fo_array *)object)->count : 0; }
+static void *cf_array_create_mutable(void *allocator, const void **values, long count, const void *callbacks)
+{
+    return cf_array_create(allocator, values, count, callbacks);
+}
 static const void *cf_array_value(void *object, long index) { return a_object_at(object, NULL, index); }
 static long cf_dictionary_count(void *object) { return fo_is_dict(object) ? (long)((fo_dict *)object)->count : 0; }
 static const void *cf_dictionary_value(void *object, const void *key) { return d_value(object, NULL, (void *)key); }
@@ -362,6 +366,10 @@ void *chm_foundation_cf_lookup(const char *symbol)
         {"_CFDataGetBytePtr", cf_data_bytes},
         {"_CFDataGetLength", cf_data_length},
         {"_CFArrayCreate", cf_array_create},
+        {"_CFDictionaryCreate", cf_dictionary_create},
+        {"_CFArrayCreateMutable", cf_array_create_mutable},
+        {"_CFLocaleCopyCurrent", cf_locale_current},
+        {"_CFBundleGetInfoDictionary", cf_bundle_info_dictionary},
         {"_CFArrayGetCount", cf_array_count},
         {"_CFArrayGetValueAtIndex", cf_array_value},
         {"_CFDictionaryGetCount", cf_dictionary_count},
