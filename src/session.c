@@ -132,9 +132,15 @@ static void collect_exports(chm_session *s, int img_idx)
     chm_session_log(s, "exports[%d]: %d symbols", img_idx, s->export_count - before);
 }
 
-static int find_bundled_dylib(const char *app_dir, const char *loader_dir, const char *want,
+static int find_bundled_dylib(chm_session *s, const char *app_dir, const char *loader_dir, const char *want,
                               char *out, size_t cap)
 {
+    if (s && want)
+        chm_session_log(s, "dylib want=%s", want);
+    if (want && strnlen(want, 256) >= 256) {
+        if (s) chm_session_log(s, "dylib name is not terminated");
+        return -1;
+    }
     const char *base;
     char cand[1280];
     char fw_dir[768];
@@ -410,7 +416,7 @@ int chm_session_load(chm_session *s, const char *exe_path)
             uint64_t span;
             uint64_t slide;
 
-            if (find_bundled_dylib(s->app_dir, loader_dir, s->images[idx].dylibs[d].name,
+            if (find_bundled_dylib(s, s->app_dir, loader_dir, s->images[idx].dylibs[d].name,
                                    path, sizeof(path)) != 0)
                 continue;
             if (already_loaded(s, path))
