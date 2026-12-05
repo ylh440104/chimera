@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
 
 #define CHM_FAST_DATA_MASK 0x00007ffffffffff8ull
 #define CHM_METHOD_LIST_SMALL 0x80000000u
@@ -227,6 +229,47 @@ static void *lookup_registered(chm_session *s, const char *sel)
     return NULL;
 }
 
+static int chm_page_readable(const void *pointer)
+{
+    unsigned char residency = 0;
+    uintptr_t address = (uintptr_t)pointer;
+    long page = sysconf(_SC_PAGESIZE);
+    if (!address) return 0;
+    if (page <= 0) page = 4096;
+    address &= ~((uintptr_t)page - 1);
+    return mincore((void *)address, (size_t)page, &residency) == 0;
+}
+
+static void *readable_class_pointer(void *object)
+{
+    void *isa;
+    if (!object) return NULL;
+    if ((uintptr_t)object & 1u) return NULL;
+    if (!chm_page_readable(object)) return NULL;
+    isa = *(void **)object;
+    if (!isa || ((uintptr_t)isa & 7u)) return NULL;
+    if (!chm_page_readable(isa)) return NULL;
+    return isa;
+}
+
+static void log_bad_receiver(const char *sel, void *object)
+{
+    char preview[64];
+    size_t used = 0;
+    uintptr_t value = (uintptr_t)object;
+    if (!g_active_session) return;
+    preview[0] = 0;
+    for (int i = 0; i < 32; i++) {
+        unsigned char byte = (unsigned char)((value >> (i * 8)) & 0xff);
+        if (!byte) break;
+        preview[used++] = (byte >= 0x20 && byte < 0x7f) ? (char)byte : '.';
+        if (used + 1 >= sizeof(preview)) break;
+    }
+    preview[used] = 0;
+    chm_session_log(g_active_session, "receiver 0x%llx for %s is not an object (bytes \"%s\") from lr 0x%llx",
+                    (unsigned long long)value, sel ? sel : "?", preview, (unsigned long long)chm_trap_lr());
+}
+
 static void *resolve_imp(void *self, const char *sel, int report)
 {
     chm_objc_class *c;
@@ -241,8 +284,15 @@ static void *resolve_imp(void *self, const char *sel, int report)
             chm_session_log(g_active_session, "invalid receiver %p for %s", self, sel);
         return NULL;
     }
-    origin = class_name_of((chm_objc_class *)(*(void **)self));
-    c = (chm_objc_class *)(*(void **)self);
+    {
+        void *isa = readable_class_pointer(self);
+        if (!isa) {
+            if (report) log_bad_receiver(sel, self);
+            return NULL;
+        }
+        origin = class_name_of((chm_objc_class *)isa);
+        c = (chm_objc_class *)isa;
+    }
     if (!c) {
         trace_msg("nil-isa", sel, NULL);
         return NULL;

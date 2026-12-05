@@ -538,6 +538,39 @@ int chm_session_run(chm_session *s, int argc, char **argv)
     return s->exit_code;
 }
 
+
+int chm_session_symbolize(chm_session *s, uint64_t address, char *out, size_t cap)
+{
+    int i;
+    if (!s || !out || !cap) return 0;
+    out[0] = 0;
+    for (i = 0; i < s->image_count; i++) {
+        chm_image *img = &s->images[i];
+        uint64_t start = img->vm_min + img->slide;
+        uint64_t end = img->vm_max + img->slide;
+        uint64_t offset;
+        const char *best = NULL;
+        uint64_t best_value = 0;
+        uint32_t k;
+        if (address < start || address >= end) continue;
+        offset = address - img->slide;
+        for (k = 0; k < img->nsyms; k++) {
+            chm_symbol *sym = &img->syms[k];
+            if ((sym->type & 0x0e) != 0x0e) continue;
+            if (!sym->name[0] || sym->value < img->vm_min || sym->value > offset) continue;
+            if (best && sym->value <= best_value) continue;
+            best = sym->name;
+            best_value = sym->value;
+        }
+        if (best)
+            snprintf(out, cap, "%s+0x%llx", best, (unsigned long long)(offset - best_value));
+        else
+            snprintf(out, cap, "image[%d]+0x%llx", i, (unsigned long long)(address - start));
+        return 1;
+    }
+    return 0;
+}
+
 void chm_session_report(chm_session *s, char *out, size_t cap)
 {
     if (!s || !out || !cap) return;

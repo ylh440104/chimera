@@ -158,14 +158,16 @@ static void dump_stack(chm_session *s, uint64_t sp)
     {
         uint64_t fp = g_fp;
         int n;
-
         for (n = 0; n < 16 && fp; n++) {
             uint64_t next = 0;
             uint64_t ret = 0;
-
+            char text[256];
             if (!probe_read(fp, &next) || !probe_read(fp + 8, &ret))
                 break;
-            chm_session_log(s, "  frame %d ret 0x%llx", n, (unsigned long long)ret);
+            if (chm_session_symbolize(s, ret, text, sizeof(text)))
+                chm_session_log(s, "  frame %d ret 0x%llx %s", n, (unsigned long long)ret, text);
+            else
+                chm_session_log(s, "  frame %d ret 0x%llx", n, (unsigned long long)ret);
             if (!ret || next <= fp)
                 break;
             fp = next;
@@ -176,9 +178,13 @@ static void dump_stack(chm_session *s, uint64_t sp)
 static void describe_pc(chm_session *s, uint64_t pc)
 {
     int i;
-
+    char text[256];
     if (!s)
         return;
+    if (chm_session_symbolize(s, pc, text, sizeof(text))) {
+        chm_session_log(s, "fault at guest address %s", text);
+        return;
+    }
     for (i = 0; i < s->image_count; i++) {
         chm_image *img = &s->images[i];
 

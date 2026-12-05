@@ -90,6 +90,7 @@ int chm_session_load(chm_session *s, const char *exe_path);
 int chm_session_load_image(chm_session *s, const char *path);
 int chm_session_run(chm_session *s, int argc, char **argv);
 void chm_session_report(chm_session *s, char *out, size_t cap);
+int chm_session_symbolize(chm_session *s, uint64_t address, char *out, size_t cap);
 
 void chm_objc_session_init(chm_session *s);
 void chm_objc_session_scan(chm_session *s, int img_idx);
