@@ -9,6 +9,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 
 #define CHM_DYLIB_BASE UINT64_C(0x200000000)
 #define CHM_DYLIB_ALIGN UINT64_C(0x4000)
@@ -348,13 +351,19 @@ void chm_session_destroy(chm_session *s)
 
 void chm_session_log(chm_session *s, const char *fmt, ...)
 {
-    if (!s || !s->log_buf) return;
     chm_guest_lock();
     va_list ap;
     char line[512];
     va_start(ap, fmt);
     chm_format(line, sizeof(line), fmt, ap);
     va_end(ap);
+#ifdef __ANDROID__
+    __android_log_write(ANDROID_LOG_INFO, "ChimeraProbe", line);
+#endif
+    if (!s->log_buf) {
+        chm_guest_unlock();
+        return;
+    }
     size_t n = strlen(line);
     if (s->log_len + n + 2 >= s->log_cap && n + 2 < s->log_cap) {
         const char *cut = strchr(s->log_buf + s->log_len / 4, '\n');

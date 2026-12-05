@@ -1,6 +1,7 @@
 package dev.chimera.app
 
 import android.os.Bundle
+import android.util.Log
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -10,13 +11,15 @@ import androidx.appcompat.app.AppCompatActivity
 class LoadProbeActivity : AppCompatActivity() {
     private lateinit var log: TextView
     private val base get() = java.io.File(filesDir, "Payload/Monument2.app").absolutePath
-
     private fun append(text: String) {
+        Log.i("ChimeraProbe", text)
         runOnUiThread { log.text = "${log.text}\n$text" }
         try {
             java.io.File(filesDir, "probe.log").appendText("$text\n")
         } catch (e: Throwable) {
-            log.post { log.text = "${log.text}\nlog write failed: ${e.message}" }
+            val failure = "probe.log write failed: ${e.javaClass.simpleName}: ${e.message}"
+            Log.e("ChimeraProbe", failure)
+            log.post { log.text = "${log.text}\n$failure" }
         }
     }
 
@@ -58,7 +61,9 @@ class LoadProbeActivity : AppCompatActivity() {
                 }
                 append(Native.report())
             } catch (e: Throwable) {
-                append("exception: ${e.javaClass.simpleName}: ${e.message}")
+                val text = "exception: ${e.javaClass.simpleName}: ${e.message}"
+                Log.e("ChimeraProbe", text, e)
+                append(text)
             }
         }
     }
