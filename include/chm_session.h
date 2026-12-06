@@ -111,6 +111,7 @@ void *chm_objc_msgSendSuper2_bridge(void);
 void *chm_objc_resolve_imp(void *self, const char *sel);
 void *chm_objc_find_imp(void *self, const char *sel);
 int chm_objc_class_responds_to_selector(void *cls, const char *sel);
+void chm_objc_record_probe(const char *sel, int answer);
 int chm_objc_is_kind(void *obj, const char *name);
 void *chm_objc_resolve_super2_imp(void *super_ptr, const char *sel);
 void chm_objc_dump_trace(chm_session *s);

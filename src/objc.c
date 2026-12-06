@@ -408,6 +408,11 @@ int chm_objc_class_responds_to_selector(void *cls, const char *sel)
     return 0;
 }
 
+void chm_objc_record_probe(const char *sel, int answer)
+{
+    trace_msg("probe", sel, (void *)(intptr_t)answer);
+}
+
 int chm_objc_is_kind(void *obj, const char *name)
 {
     if (!obj || !name) return 0;

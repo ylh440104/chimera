@@ -964,15 +964,21 @@ static long o_compare(void *self, const char *sel, void *other)
 
 static int o_responds(void *self, const char *cmd, const char *sel)
 {
+    int answer;
     (void)cmd;
-    return chm_objc_find_imp(self, sel) != NULL;
+    answer = chm_objc_find_imp(self, sel) != NULL;
+    chm_objc_record_probe(sel, answer);
+    return answer;
 }
 
 static int o_instances_respond(void *self, const char *cmd, const char *sel)
 {
+    int answer;
     (void)cmd;
     if (!self || !sel) return 0;
-    return chm_objc_class_responds_to_selector(self, sel);
+    answer = chm_objc_class_responds_to_selector(self, sel);
+    chm_objc_record_probe(sel, answer);
+    return answer;
 }
 
 static int64_t o_length(void *self)
