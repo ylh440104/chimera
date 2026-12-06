@@ -603,6 +603,24 @@ static void chm_spin_unlock(int32_t *lock)
     __atomic_store_n(lock, 0, __ATOMIC_RELEASE);
 }
 
+static char g_program_name[256];
+static void *chm_getprogname_impl(void)
+{
+    return g_program_name[0] ? g_program_name : (void *)"chimera";
+}
+
+static int chm_pthread_atfork_impl(void (*prepare)(void), void (*parent)(void), void (*child)(void))
+{
+    return pthread_atfork(prepare, parent, child);
+}
+
+void chm_frameworks_set_program_name(const char *path)
+{
+    const char *base = path ? strrchr(path, '/') : NULL;
+    base = base ? base + 1 : (path ? path : "chimera");
+    snprintf(g_program_name, sizeof(g_program_name), "%s", base);
+}
+
 static const fw_entry g_fw[] = {
     { "_CFCopyHomeDirectoryURLForUser", (void *)CFCopyHomeDirectoryURLForUser_impl },
     { "_CFCopySystemVersionDictionary", (void *)CFCopySystemVersionDictionary_impl },
@@ -1274,13 +1292,19 @@ static void *chm_host_symbol(const char *name)
     const char *symbol;
     if (!name || name[0] != '_') return NULL;
     symbol = name + 1;
+    if (!strcmp(name, "_getprogname")) return (void *)chm_getprogname_impl;
+    if (!strcmp(name, "_pthread_atfork")) return (void *)chm_pthread_atfork_impl;
+    if (!strcmp(name, "_OBJC_CLASS_$_NSBundle")) return chm_foundation_lookup_class("NSBundle");
     if (!strncmp(symbol, "sqlite3_", 8)) {
         void *local = dlsym(RTLD_DEFAULT, symbol);
         if (local) return local;
         if (!sqlite_lib) sqlite_lib = dlopen("libsqlite.so", RTLD_NOW | RTLD_GLOBAL);
         if (!sqlite_lib) sqlite_lib = chm_open_host_library("/system/lib64/libsqlite.so");
         if (!sqlite_lib) sqlite_lib = chm_open_host_library("/system/lib/libsqlite.so");
-        return sqlite_lib ? dlsym(sqlite_lib, symbol) : NULL;
+        if (sqlite_lib) {
+            void *resolved = dlsym(sqlite_lib, symbol);
+            if (resolved) return resolved;
+        }
     }
     if (!strncmp(symbol, "zlib", 4) || !strncmp(symbol, "inflate", 7) ||
         !strncmp(symbol, "deflate", 7) || !strncmp(symbol, "compress", 8) ||
@@ -1288,7 +1312,10 @@ static void *chm_host_symbol(const char *name)
         !strncmp(symbol, "gz", 2) || !strncmp(symbol, "adler32", 7)) {
         if (!zlib_lib) zlib_lib = dlopen("libz.so", RTLD_NOW | RTLD_GLOBAL);
         if (!zlib_lib) zlib_lib = dlopen("/system/lib64/libz.so", RTLD_NOW | RTLD_GLOBAL);
-        return zlib_lib ? dlsym(zlib_lib, symbol) : NULL;
+        if (zlib_lib) {
+            void *resolved = dlsym(zlib_lib, symbol);
+            if (resolved) return resolved;
+        }
     }
     if (!strncmp(name, "__Z", 3)) {
         char mapped[512];
@@ -1331,9 +1358,9 @@ static void *chm_host_symbol(const char *name)
         void *host_address = dlsym(RTLD_DEFAULT, symbol);
         if (host_address) return host_address;
     }
-    if (!strncmp(symbol, "pthread_", 8) || !strncmp(symbol, "sem_", 4) ||
-        !strncmp(symbol, "posix_", 6) || !strncmp(symbol, "gettimeofday", 12) ||
-        !strncmp(symbol, "clock_gettime", 13) || !strncmp(symbol, "clock_getres", 12))
+    if (!strncmp(symbol, "sem_", 4) || !strncmp(symbol, "posix_", 6) ||
+        !strncmp(symbol, "gettimeofday", 12) || !strncmp(symbol, "clock_gettime", 13) ||
+        !strncmp(symbol, "clock_getres", 12))
         return dlsym(RTLD_DEFAULT, symbol);
     return NULL;
 }

@@ -221,6 +221,7 @@ void chm_libc_publish_images(chm_session *s);
 
 void *chm_frameworks_lookup(const char *name);
 int chm_frameworks_count(void);
+void chm_frameworks_set_program_name(const char *path);
 
 void chm_trap_install(void);
 int chm_session_execute(chm_session *s, chm_image *img, int argc, char **argv);

@@ -280,6 +280,7 @@ typedef struct chm_image {
     size_t reservation_size;
     bool fixed;
     bool executable;
+    bool initializers_run;
     chm_bind_resolver resolver;
     chm_bind_observer observer;
     void *resolver_context;

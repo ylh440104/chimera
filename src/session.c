@@ -46,6 +46,12 @@ static void add_export(chm_session *s, int img_idx, const char *name, uint64_t a
     e->image_index = img_idx;
 }
 
+static void add_export_alias(chm_session *s, int img_idx, const char *name, uint64_t addr)
+{
+    if (!name || !name[0] || s->export_count >= CHM_MAX_EXPORTS) return;
+    add_export(s, img_idx, name, addr);
+}
+
 static void walk_trie(chm_session *s, int img_idx, const uint8_t *start, const uint8_t *end,
                       const uint8_t *node, const char *prefix, uint64_t base, int depth)
 {
@@ -92,6 +98,27 @@ static void walk_trie(chm_session *s, int img_idx, const uint8_t *start, const u
     }
 }
 
+static void collect_undefined_aliases(chm_session *s, int img_idx)
+{
+    chm_image *img = &s->images[img_idx];
+    if (!img->dyld_info) return;
+    for (uint32_t i = 0; i < img->nsyms; i++) {
+        chm_symbol *symbol = &img->syms[i];
+        if ((symbol->type & 0x0e) != 0 || !symbol->name[0]) continue;
+        void *address = chm_objc_session_lookup(s, symbol->name);
+        if (!address) address = chm_frameworks_lookup(symbol->name);
+        if (!address) address = chm_runtime_lookup(symbol->name);
+        if (!address) continue;
+        for (uint32_t j = 0; j < img->ndylibs; j++) {
+            const char *base = strrchr(img->dylibs[j].name, '/');
+            base = base ? base + 1 : img->dylibs[j].name;
+            char alias[CHM_MAX_NAME];
+            snprintf(alias, sizeof(alias), "%s:%s", base, symbol->name);
+            add_export_alias(s, img_idx, alias, (uint64_t)(uintptr_t)address);
+        }
+    }
+}
+
 static void collect_exports(chm_session *s, int img_idx)
 {
     chm_image *img = &s->images[img_idx];
@@ -132,6 +159,62 @@ static void collect_exports(chm_session *s, int img_idx)
     }
     if (start && tend > start)
         walk_trie(s, img_idx, start, tend, start, "", base, 0);
+    if (img->dyld_info && img->dyld_info->bind_size) {
+        const uint8_t *bind = (const uint8_t *)img->file + img->dyld_info->bind_off;
+        const uint8_t *bind_end = bind + img->dyld_info->bind_size;
+        uint32_t segment = UINT32_MAX;
+        uint64_t segment_offset = 0;
+        int32_t ordinal = 0;
+        const char *symbol = NULL;
+        while (bind < bind_end) {
+            uint8_t byte = *bind++;
+            uint8_t op = byte & 0xf0;
+            uint8_t imm = byte & 15;
+            uint64_t value = 0;
+            if (op == 0) {
+                if (!imm) { segment = UINT32_MAX; segment_offset = 0; ordinal = 0; symbol = NULL; }
+                continue;
+            }
+            if (op == 0x10) ordinal = imm;
+            else if (op == 0x20) {
+                value = 0;
+                unsigned shift = 0;
+                while (bind < bind_end && shift < 64) { uint8_t part = *bind++; value |= (uint64_t)(part & 0x7f) << shift; if (!(part & 0x80)) break; shift += 7; }
+                ordinal = (int32_t)value;
+            } else if (op == 0x30) ordinal = imm ? (int32_t)imm - 16 : 0;
+            else if (op == 0x40) {
+                symbol = (const char *)bind;
+                const uint8_t *zero = memchr(bind, 0, (size_t)(bind_end - bind));
+                if (!zero) break;
+                bind = zero + 1;
+            } else if (op == 0x70) {
+                uint64_t offset = 0; unsigned shift = 0;
+                while (bind < bind_end && shift < 64) { uint8_t part = *bind++; offset |= (uint64_t)(part & 0x7f) << shift; if (!(part & 0x80)) break; shift += 7; }
+                segment = imm; segment_offset = offset;
+            } else if (op == 0x80) {
+                uint64_t skip = 0; unsigned shift = 0;
+                while (bind < bind_end && shift < 64) { uint8_t part = *bind++; skip |= (uint64_t)(part & 0x7f) << shift; if (!(part & 0x80)) break; shift += 7; }
+                segment_offset += skip;
+            } else if (op == 0x90 || op == 0xa0 || op == 0xb0 || op == 0xc0) {
+                if (symbol && segment < img->ndylibs) {
+                    char alias[CHM_MAX_NAME];
+                    const char *base_name = strrchr(img->dylibs[segment].name, '/');
+                    base_name = base_name ? base_name + 1 : img->dylibs[segment].name;
+                    snprintf(alias, sizeof(alias), "%s:%s", base_name, symbol);
+                    uint64_t address = base + segment_offset;
+                    add_export_alias(s, img_idx, alias, address);
+                }
+                uint64_t extra = op == 0xb0 ? (uint64_t)imm * 8 : 0;
+                if (op == 0xa0 || op == 0xc0) {
+                    uint64_t skip = 0; unsigned shift = 0;
+                    while (bind < bind_end && shift < 64) { uint8_t part = *bind++; skip |= (uint64_t)(part & 0x7f) << shift; if (!(part & 0x80)) break; shift += 7; }
+                    extra = skip;
+                    if (op == 0xc0) { shift = 0; while (bind < bind_end && shift < 64) { uint8_t part = *bind++; if (!(part & 0x80)) break; shift += 7; } }
+                }
+                segment_offset += 8 + extra;
+            }
+        }
+    }
     chm_session_log(s, "exports[%d]: %d symbols", img_idx, s->export_count - before);
 }
 
@@ -238,6 +321,10 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
 
     if (img >= s->images && img < s->images + CHM_MAX_IMAGES) image = (int32_t)(img - s->images);
 
+    if (!strcmp(name, "dyld_stub_binder")) {
+        *out = (uint64_t)(uintptr_t)chm_runtime_lookup("dyld_stub_binder");
+        if (*out) return 1;
+    }
     if (ordinal == 0) {
         p = chm_sym((chm_image *)img, name);
         if (p) {
@@ -395,6 +482,98 @@ static void dir_of(const char *path, char *out, size_t cap)
     }
 }
 
+typedef struct {
+    uintptr_t address;
+} chm_initializer_call;
+
+static int invoke_initializer(void *context)
+{
+    chm_initializer_call *call = context;
+    void (*function)(void) = (void (*)(void))call->address;
+    function();
+    return 0;
+}
+
+static int image_has_executable_address(chm_session *s, uint64_t address)
+{
+    if (!s || !address) return 0;
+    for (int i = 0; i < s->image_count; i++) {
+        chm_image *img = &s->images[i];
+        for (uint32_t j = 0; j < img->nsegs; j++) {
+            chm_segment *seg = &img->segs[j];
+            uint64_t start = seg->vmaddr + img->slide;
+            if (seg->mapped && (seg->initprot & 4) && address >= start && address - start < seg->vmsize)
+                return 1;
+        }
+    }
+    return 0;
+}
+
+static int run_image_initializers(chm_session *s, int image_index)
+{
+    chm_image *img;
+    uint32_t count = 0;
+    if (!s || image_index < 0 || image_index >= s->image_count) return -1;
+    img = &s->images[image_index];
+    if (img->initializers_run) return 0;
+    img->initializers_run = true;
+    if (!img->executable) {
+        chm_session_log(s, "initializer pass skipped image[%d]: unresolved fixups", image_index);
+        return 0;
+    }
+    const char *limit_text = getenv("CHM_INIT_LIMIT");
+    unsigned long limit = limit_text ? strtoul(limit_text, NULL, 10) : 0;
+    for (uint32_t i = 0; i < img->nsegs; i++) {
+        chm_segment *segment = &img->segs[i];
+        for (uint32_t j = 0; j < segment->nsects; j++) {
+            chm_section *section = &segment->sects[j];
+            uint64_t section_start;
+            uint64_t section_end;
+            uint64_t *slots;
+            uint64_t slot_count;
+            if (strcmp(section->sect, "__mod_init_func") != 0 || section->size < sizeof(uint64_t)) continue;
+            if (!segment->mapped || section->addr < segment->vmaddr ||
+                section->addr - segment->vmaddr > segment->vmsize ||
+                section->size > segment->vmsize - (section->addr - segment->vmaddr)) {
+                chm_session_log(s, "initializer section invalid image[%d] segment[%u]", image_index, i);
+                continue;
+            }
+            section_start = section->addr + img->slide;
+            section_end = section_start + section->size;
+            if (section_end < section_start) continue;
+            slots = (uint64_t *)(uintptr_t)section_start;
+            slot_count = section->size / sizeof(uint64_t);
+            for (uint64_t k = 0; k < slot_count; k++) {
+                uint64_t address = slots[k];
+                chm_initializer_call call;
+                int result;
+                if (!address) continue;
+                if (limit && count >= limit) {
+                    chm_session_log(s, "initializer image[%d] stopped at configured limit=%lu", image_index, limit);
+                    return 0;
+                }
+                if (!image_has_executable_address(s, address)) {
+                    chm_session_log(s, "initializer image[%d] slot[%llu] target 0x%llx outside executable images",
+                                    image_index, (unsigned long long)k, (unsigned long long)address);
+                    continue;
+                }
+                call.address = (uintptr_t)address;
+                chm_session_log(s, "initializer image[%d] slot[%llu] at 0x%llx",
+                                image_index, (unsigned long long)k, (unsigned long long)address);
+                result = chm_session_callback(s, invoke_initializer, &call);
+                if (result < 0) {
+                    chm_session_log(s, "initializer image[%d] slot[%llu] trapped rc=%d",
+                                    image_index, (unsigned long long)k, result);
+                    return -1;
+                }
+                count++;
+            }
+        }
+    }
+    chm_session_log(s, "initializer image[%d] completed count=%u", image_index, count);
+    return 0;
+}
+
 int chm_session_load(chm_session *s, const char *exe_path)
 {
     uint64_t next_base = CHM_DYLIB_BASE;
@@ -403,6 +582,7 @@ int chm_session_load(chm_session *s, const char *exe_path)
 
     snprintf(s->exe_path, sizeof(s->exe_path), "%s", exe_path);
     dir_of(exe_path, s->app_dir, sizeof(s->app_dir));
+    chm_frameworks_set_program_name(exe_path);
     chm_foundation_set_bundle(s->app_dir);
 
     if (chm_open(&s->images[0], exe_path)) {
@@ -478,6 +658,12 @@ int chm_session_load(chm_session *s, const char *exe_path)
     chm_objc_index_methods(s);
     chm_libc_publish_images(s);
     s->prepared = true;
+    for (idx = s->image_count - 1; idx >= 0; idx--) {
+        if (run_image_initializers(s, idx) < 0) {
+            s->prepared = false;
+            return -1;
+        }
+    }
     return 0;
 }
 
@@ -526,6 +712,7 @@ int chm_session_load_image(chm_session *s, const char *path)
     chm_objc_reconcile_classes(s);
     chm_objc_index_methods(s);
     chm_libc_publish_images(s);
+    if (run_image_initializers(s, slot) < 0) return -1;
     chm_session_log(s, "loaded image[%d]: %s", slot, path);
     return slot;
 }

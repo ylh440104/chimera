@@ -35,8 +35,22 @@ static void handler(int sig, siginfo_t *info, void *ctx)
     if (g_probing)
         siglongjmp(g_probe_jump, 1);
     if (!g_armed) {
-        dprintf(2, "[chimera] fault outside guard sig=%d pc=0x%llx\n", sig,
-                uc ? (unsigned long long)uc->uc_mcontext.pc : 0ULL);
+        Dl_info fault_info;
+        Dl_info return_info;
+        uint64_t pc = uc ? (uint64_t)uc->uc_mcontext.pc : 0;
+        uint64_t lr = uc ? (uint64_t)uc->uc_mcontext.regs[30] : 0;
+        memset(&fault_info, 0, sizeof(fault_info));
+        memset(&return_info, 0, sizeof(return_info));
+        dladdr((void *)(uintptr_t)pc, &fault_info);
+        dladdr((void *)(uintptr_t)lr, &return_info);
+        dprintf(2, "[chimera] fault outside guard sig=%d addr=0x%llx pc=0x%llx %s+0x%llx %s lr=0x%llx %s+0x%llx %s\n", sig,
+                (unsigned long long)(info ? (uintptr_t)info->si_addr : 0), (unsigned long long)pc,
+                fault_info.dli_fname ? fault_info.dli_fname : "?",
+                fault_info.dli_fbase ? (unsigned long long)(pc - (uintptr_t)fault_info.dli_fbase) : 0,
+                fault_info.dli_sname ? fault_info.dli_sname : "?", (unsigned long long)lr,
+                return_info.dli_fname ? return_info.dli_fname : "?",
+                return_info.dli_fbase ? (unsigned long long)(lr - (uintptr_t)return_info.dli_fbase) : 0,
+                return_info.dli_sname ? return_info.dli_sname : "?");
         _exit(9);
     }
     g_signal = sig;

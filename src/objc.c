@@ -904,6 +904,7 @@ void *chm_objc_session_lookup(chm_session *s, const char *name)
 
     if (!name)
         return NULL;
+    if (!strcmp(name, "___CFConstantStringClassReference")) return (void *)&g_cfstr_isa;
     for (i = 0; table[i].name; i++) {
         if (strcmp(table[i].name, name) == 0)
             return table[i].addr;

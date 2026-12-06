@@ -371,6 +371,62 @@ static void *metal_pipeline_new(void *self, const char *sel, void *descriptor, v
     return object;
 }
 
+static void *metal_pipeline_from_functions(void *vertex_function, void *fragment_function)
+{
+    metal_resource *v = vertex_function ? metal_resource_for(vertex_function, METAL_DESCRIPTOR) : NULL;
+    metal_resource *f = fragment_function ? metal_resource_for(fragment_function, METAL_DESCRIPTOR) : NULL;
+    metal_resource *vlib = v && v->first ? (metal_resource *)v->first : NULL;
+    metal_resource *flib = f && f->first ? (metal_resource *)f->first : NULL;
+    if (!v || !v->bytes || !vlib || !vlib->bytes) return NULL;
+    char *vglsl = NULL;
+    char *fglsl = NULL;
+    char *error = NULL;
+    if (vlib->length >= 4 && !memcmp(vlib->bytes, "BC\xc0\xde", 4))
+        vglsl = chm_air_translate(vlib->bytes, vlib->length, (const char *)v->bytes, "vert", &error);
+    else
+        vglsl = msl_translate((const char *)vlib->bytes, vlib->length, (const char *)v->bytes, &error);
+    if (!vglsl) {
+        if (g_sess) chm_session_log(g_sess, "metal: vertex %s translate failed: %s",
+                                    (const char *)v->bytes, error ? error : "?");
+        free(error);
+        return NULL;
+    }
+    if (f && f->bytes && flib && flib->bytes) {
+        error = NULL;
+        if (flib->length >= 4 && !memcmp(flib->bytes, "BC\xc0\xde", 4))
+            fglsl = chm_air_translate(flib->bytes, flib->length, (const char *)f->bytes, "frag", &error);
+        else
+            fglsl = msl_translate((const char *)flib->bytes, flib->length, (const char *)f->bytes, &error);
+        if (!fglsl && g_sess)
+            chm_session_log(g_sess, "metal: fragment %s translate failed: %s",
+                            (const char *)f->bytes, error ? error : "?");
+        free(error);
+    }
+    if (!fglsl) fglsl = strdup("void main() {}\n");
+    mg_uint program = metal_program_from_shader(vglsl, fglsl);
+    metal_attr_layout *layout = (metal_attr_layout *)calloc(1, sizeof(*layout));
+    if (layout) metal_parse_vertex_layout(vglsl, layout);
+    chm_air_free(vglsl);
+    chm_air_free(fglsl);
+    if (!program) {
+        free(layout);
+        return NULL;
+    }
+    void *object = chm_foundation_alloc_obj("MTLRenderPipelineState", 0);
+    if (!object) {
+        free(layout);
+        return NULL;
+    }
+    metal_resource *entry = metal_resource_make(object, METAL_PROGRAM);
+    if (!entry) {
+        free(layout);
+        return NULL;
+    }
+    entry->name = program;
+    entry->second = layout;
+    return object;
+}
+
 static void *metal_command_buffer_new(void *self, const char *sel)
 {
     (void)self;
