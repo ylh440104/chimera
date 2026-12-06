@@ -657,11 +657,32 @@ static void *tlv_bootstrap_impl(void *descriptor)
     return desc->thunk(descriptor);
 }
 
+typedef struct {
+    void (*destructor)(void *);
+    void *object;
+} chm_tlv_atexit_entry;
+
+static chm_tlv_atexit_entry g_tlv_atexit[64];
+static int g_tlv_atexit_count;
+
+static void chm_tlv_atexit_run(void)
+{
+    while (g_tlv_atexit_count > 0) {
+        chm_tlv_atexit_entry entry = g_tlv_atexit[--g_tlv_atexit_count];
+        entry.destructor(entry.object);
+    }
+}
+
 static int tlv_atexit_impl(void (*destructor)(void *), void *object)
 {
-    if (!destructor)
+    if (!destructor || g_tlv_atexit_count >= 64)
         return -1;
-    return atexit((void (*)(void))destructor) == 0 ? 0 : -1;
+    if (!g_tlv_atexit_count && atexit(chm_tlv_atexit_run) != 0)
+        return -1;
+    g_tlv_atexit[g_tlv_atexit_count].destructor = destructor;
+    g_tlv_atexit[g_tlv_atexit_count].object = object;
+    g_tlv_atexit_count++;
+    return 0;
 }
 
 static unsigned int dyld_image_count_impl(void)
