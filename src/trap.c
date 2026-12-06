@@ -41,6 +41,9 @@ static int darwin_tls_page(uint64_t address)
 
 static int darwin_tls_fill(uint64_t address)
 {
+    uintptr_t page = (uintptr_t)address & ~(uintptr_t)0xfff;
+    if (!mprotect((void *)page, 4096, PROT_READ | PROT_WRITE))
+        return 0;
     uint64_t base = address & ~(uint64_t)0xffff;
     void *area = mmap((void *)(uintptr_t)base, 65536, PROT_READ | PROT_WRITE,
                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
@@ -55,14 +58,7 @@ static void handler(int sig, siginfo_t *info, void *ctx)
     if (g_probing)
         siglongjmp(g_probe_jump, 1);
     if (info && darwin_tls_page((uint64_t)(uintptr_t)info->si_addr)) {
-        int mapped = darwin_tls_fill((uint64_t)(uintptr_t)info->si_addr);
-        {
-            chm_session *session = chm_libc_session();
-            if (session)
-                chm_session_log(session, "tls vector 0x%llx map=%d",
-                                (unsigned long long)((uint64_t)(uintptr_t)info->si_addr & ~(uint64_t)0xffff), mapped);
-        }
-        if (!mapped)
+        if (!darwin_tls_fill((uint64_t)(uintptr_t)info->si_addr))
             return;
     }
     if (!g_armed) {

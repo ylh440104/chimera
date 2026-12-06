@@ -643,10 +643,25 @@ static void unwind_resume_impl(void **frame)
     abort();
 }
 
-static void *tlv_bootstrap_impl(void *desc)
+typedef struct {
+    void *(*thunk)(void *);
+    unsigned long key;
+    unsigned long offset;
+} chm_tlv_descriptor;
+
+static void *tlv_bootstrap_impl(void *descriptor)
 {
-    (void)desc;
-    return NULL;
+    chm_tlv_descriptor *desc = descriptor;
+    if (!desc || !desc->thunk)
+        return NULL;
+    return desc->thunk(descriptor);
+}
+
+static int tlv_atexit_impl(void (*destructor)(void *), void *object)
+{
+    if (!destructor)
+        return -1;
+    return atexit((void (*)(void))destructor) == 0 ? 0 : -1;
 }
 
 static unsigned int dyld_image_count_impl(void)
@@ -1102,6 +1117,7 @@ static const chm_entry g_entries[] = {
     FN("__dyld_register_func_for_add_image", dyld_register_func_for_add_image_impl, "dyld"),
     FN("dyld_stub_binder", dyld_stub_binder_impl, "dyld"),
     FN("__tlv_bootstrap", tlv_bootstrap_impl, "libc.tlv"),
+    FN("__tlv_atexit", tlv_atexit_impl, "libc.tlv"),
     FN("__Unwind_Resume", unwind_resume_impl, "unwind"),
     { NULL, NULL, NULL }
 };
