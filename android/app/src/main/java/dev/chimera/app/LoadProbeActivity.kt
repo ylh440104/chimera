@@ -36,13 +36,6 @@ class LoadProbeActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(
             Button(this).apply {
-                text = "export game bundle for proot"
-                setOnClickListener { exportProotBundle() }
-            },
-            LinearLayout.LayoutParams(-1, -2)
-        )
-        root.addView(
-            Button(this).apply {
                 text = "load Monument2"
                 setOnClickListener { probe() }
             },
@@ -50,54 +43,7 @@ class LoadProbeActivity : AppCompatActivity() {
         )
         root.addView(ScrollView(this).apply { addView(log) }, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-    }
-
-    private fun exportProotBundle() {
-        Thread {
-            var uri: android.net.Uri? = null
-            try {
-                val source = java.io.File(filesDir, "Monument2.app.tar.gz")
-                check(source.isFile && source.length() > 0) { "app-private Monument2.app.tar.gz missing" }
-                val resolver = contentResolver
-                val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, "Monument2.app.tar.gz")
-                    put(MediaStore.MediaColumns.MIME_TYPE, "application/gzip")
-                    if (Build.VERSION.SDK_INT >= 29) {
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Apple/chimera-proot/Payload")
-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
-                    }
-                }
-                val outputUri = resolver.insert(collection, values) ?: error("MediaStore insert returned null")
-                uri = outputUri
-                resolver.openOutputStream(outputUri, "w")!!.use { output ->
-                    source.inputStream().use { input ->
-                        val buffer = ByteArray(1024 * 1024)
-                        var total = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            total += count
-                            if (total % (32L * 1024 * 1024) < count) {
-                                Log.i("ChimeraProbe", "bundle export bytes=$total/${source.length()}")
-                            }
-                        }
-                        output.flush()
-                        check(total == source.length()) { "export size mismatch: $total/${source.length()}" }
-                    }
-                }
-                if (Build.VERSION.SDK_INT >= 29) {
-                    resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-                }
-                append("proot bundle exported: Download/Apple/chimera-proot/Payload/Monument2.app.tar.gz bytes=${source.length()}")
-            } catch (e: Throwable) {
-                if (uri != null) contentResolver.delete(uri, null, null)
-                val failure = "proot bundle export failed: ${e.javaClass.simpleName}: ${e.message}"
-                Log.e("ChimeraProbe", failure, e)
-                append(failure)
-            }
-        }.start()
+        probe()
     }
 
     private fun probe() {
