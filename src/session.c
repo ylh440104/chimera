@@ -661,6 +661,7 @@ int chm_session_run(chm_session *s, int argc, char **argv)
         return -1;
     }
     s->exit_code = chm_session_execute(s, &s->images[0], argc, argv);
+    chm_objc_dump_trace(s);
     return s->exit_code;
 }
 
