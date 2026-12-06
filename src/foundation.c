@@ -970,13 +970,9 @@ static int o_responds(void *self, const char *cmd, const char *sel)
 
 static int o_instances_respond(void *self, const char *cmd, const char *sel)
 {
-    int answer;
     (void)cmd;
     if (!self || !sel) return 0;
-    answer = chm_objc_class_responds_to_selector(self, sel);
-    if (chm_foundation_session())
-        chm_session_log(chm_foundation_session(), "instancesRespond %s -> %d", sel, answer);
-    return answer;
+    return chm_objc_class_responds_to_selector(self, sel);
 }
 
 static int64_t o_length(void *self)
