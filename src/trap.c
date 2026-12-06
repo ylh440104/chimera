@@ -52,19 +52,22 @@ static int darwin_tls_fill(uint64_t address)
 static void handler(int sig, siginfo_t *info, void *ctx)
 {
     ucontext_t *uc = ctx;
-    if (g_probing)
-        siglongjmp(g_probe_jump, 1);
-    if (info && darwin_tls_page((uint64_t)(uintptr_t)info->si_addr)) {
-        int mapped = darwin_tls_fill((uint64_t)(uintptr_t)info->si_addr);
+    uint64_t fault = 0;
+    if (uc) fault = (uint64_t)uc->uc_mcontext.fault_address;
+    if (!fault && info) fault = (uint64_t)(uintptr_t)info->si_addr;
+    if (fault && darwin_tls_page(fault)) {
+        int mapped = darwin_tls_fill(fault);
         {
             chm_session *session = chm_libc_session();
             if (session)
                 chm_session_log(session, "tls vector 0x%llx map=%d",
-                                (unsigned long long)((uint64_t)(uintptr_t)info->si_addr & ~(uint64_t)0xffff), mapped);
+                                (unsigned long long)(fault & ~(uint64_t)0xffff), mapped);
         }
         if (!mapped)
             return;
     }
+    if (g_probing)
+        siglongjmp(g_probe_jump, 1);
     if (!g_armed) {
         Dl_info fault_info;
         Dl_info return_info;
@@ -118,9 +121,6 @@ void chm_trap_install(void)
 {
     struct sigaction sa;
     stack_t ss;
-
-    if (g_installed)
-        return;
     memset(&sa, 0, sizeof(sa));
     sa.sa_sigaction = handler;
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
