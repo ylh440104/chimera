@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -640,6 +641,33 @@ int chm_session_load_image(chm_session *s, const char *path)
     return slot;
 }
 
+static uintptr_t darwin_thread_pointer(void)
+{
+    uintptr_t value = 0;
+#if defined(__aarch64__)
+    __asm__ volatile("mrs %0, tpidrro_el0" : "=r"(value));
+#endif
+    return value;
+}
+
+static void chm_tls_prepare(chm_session *s)
+{
+    uintptr_t tp = darwin_thread_pointer() & ~(uintptr_t)0x3fff;
+    size_t span = 1u << 20;
+    if (!tp) {
+        if (s) chm_session_log(s, "tls: no Darwin thread pointer available");
+        return;
+    }
+    void *area = mmap((void *)tp, span, PROT_READ | PROT_WRITE,
+                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    if (area == MAP_FAILED) {
+        if (s) chm_session_log(s, "tls: could not reserve %zu bytes at 0x%llx: %s",
+                               span, (unsigned long long)tp, strerror(errno));
+        return;
+    }
+    if (s) chm_session_log(s, "tls: reserved %zu bytes at 0x%llx", span, (unsigned long long)tp);
+}
+
 static int setup_env(void)
 {
     char root[1024], path[1280], tmp[1024];
@@ -660,6 +688,7 @@ int chm_session_run(chm_session *s, int argc, char **argv)
         chm_session_log(s, "sandbox: could not prepare application directories: %s", strerror(errno));
         return -1;
     }
+    chm_tls_prepare(s);
     s->exit_code = chm_session_execute(s, &s->images[0], argc, argv);
     chm_objc_dump_trace(s);
     return s->exit_code;
