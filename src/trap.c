@@ -43,6 +43,20 @@ static void handler(int sig, siginfo_t *info, void *ctx)
         memset(&return_info, 0, sizeof(return_info));
         dladdr((void *)(uintptr_t)pc, &fault_info);
         dladdr((void *)(uintptr_t)lr, &return_info);
+        FILE *maps = fopen("/proc/self/maps", "re");
+        if (maps) {
+            char row[512];
+            while (fgets(row, sizeof(row), maps)) {
+                unsigned long long lo = 0, hi = 0;
+                char perms[8] = {0};
+                if (sscanf(row, "%llx-%llx %7s", &lo, &hi, perms) == 3 &&
+                    pc >= lo && pc < hi) {
+                    dprintf(2, "[chimera] pc page %s\n", row);
+                    break;
+                }
+            }
+            fclose(maps);
+        }
         dprintf(2, "[chimera] fault outside guard sig=%d addr=0x%llx pc=0x%llx %s+0x%llx %s lr=0x%llx %s+0x%llx %s\n", sig,
                 (unsigned long long)(info ? (uintptr_t)info->si_addr : 0), (unsigned long long)pc,
                 fault_info.dli_fname ? fault_info.dli_fname : "?",
