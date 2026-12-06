@@ -245,25 +245,52 @@ static int ptrace_impl(int request, int pid, void *addr, int data)
     return -1;
 }
 
+static int sysctl_copy_out(void *oldp, size_t *oldlenp, const void *value, size_t length)
+{
+    if (!oldlenp) return 0;
+    if (!oldp) {
+        *oldlenp = length;
+        return 0;
+    }
+    if (*oldlenp < length) return -1;
+    memcpy(oldp, value, length);
+    *oldlenp = length;
+    return 0;
+}
+
 static int sysctl_impl(int *name, unsigned int namelen, void *oldp, size_t *oldlenp, void *newp, size_t newlen)
 {
-    (void)name;
-    (void)namelen;
-    (void)oldp;
-    (void)oldlenp;
+    static const int zero = 0;
     (void)newp;
     (void)newlen;
-    return -1;
+    (void)namelen;
+    if (name && namelen >= 2 && name[0] == 1 && name[1] == 14)
+        return sysctl_copy_out(oldp, oldlenp, &zero, sizeof(zero));
+    if (oldp && oldlenp) memset(oldp, 0, *oldlenp);
+    return 0;
 }
 
 static int sysctlbyname_impl(const char *name, void *oldp, size_t *oldlenp, void *newp, size_t newlen)
 {
-    (void)name;
-    (void)oldp;
-    (void)oldlenp;
+    static const int zero = 0;
+    static const int cpus = 8;
+    static const unsigned long long memory = 4ull << 30;
     (void)newp;
     (void)newlen;
-    return -1;
+    if (!name) return -1;
+    if (!strcmp(name, "sysctl.proc_translated")) return sysctl_copy_out(oldp, oldlenp, &zero, sizeof(zero));
+    if (!strcmp(name, "kern.proc.pid")) return sysctl_copy_out(oldp, oldlenp, &zero, sizeof(zero));
+    if (!strcmp(name, "hw.ncpu") || !strcmp(name, "hw.logicalcpu") || !strcmp(name, "hw.physicalcpu"))
+        return sysctl_copy_out(oldp, oldlenp, &cpus, sizeof(cpus));
+    if (!strcmp(name, "hw.memsize")) return sysctl_copy_out(oldp, oldlenp, &memory, sizeof(memory));
+    if (!strcmp(name, "hw.machine") || !strcmp(name, "hw.machinearch"))
+        return sysctl_copy_out(oldp, oldlenp, "arm64", 6);
+    if (!strcmp(name, "hw.model")) return sysctl_copy_out(oldp, oldlenp, "Android", 8);
+    if (!strcmp(name, "kern.hostname")) return sysctl_copy_out(oldp, oldlenp, "chimera", 8);
+    if (!strcmp(name, "kern.osversion")) return sysctl_copy_out(oldp, oldlenp, "23A000", 7);
+    if (!strcmp(name, "kern.osrelease")) return sysctl_copy_out(oldp, oldlenp, "5.10.236", 9);
+    if (oldp && oldlenp) memset(oldp, 0, *oldlenp);
+    return 0;
 }
 
 static int task_info_impl(unsigned int task, int flavor, void *info, unsigned int *count)
