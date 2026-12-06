@@ -93,7 +93,7 @@ static void *bundle_principal_class(void *self, const char *sel)
     void *name = info ? d_value(info, NULL, fo_string_new("NSPrincipalClass")) : NULL;
     (void)sel;
     if (!fo_is_string(name) && !fo_is_cfstring(name)) return NULL;
-    return chm_foundation_lookup_class(fo_bytes(name));
+    return chm_objc_get_class(fo_bytes(name));
 }
 static void bundles_reset(void)
 {
