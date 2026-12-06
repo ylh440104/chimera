@@ -196,6 +196,26 @@ static void *bundle_resource(void *self, const char *sel, void *name, void *exte
     if (n < 0 || (size_t)n >= sizeof(path) || !chm_foundation_map_path(path, mapped, sizeof(mapped)) || stat(mapped, &st)) return NULL;
     return fo_string_new(mapped);
 }
+
+static void *bundle_resource_url(void *self, const char *sel, void *name, void *extension)
+{
+    char path[2048];
+    void *found = bundle_resource(self, sel, name, extension);
+    if (!found) return NULL;
+    snprintf(path, sizeof(path), "%s", fo_bytes(found));
+    return url_new(NULL, "fileURLWithPath:", fo_string_new(path));
+}
+
+static void *bundle_resource_url_subdirectory(void *self, const char *sel, void *name, void *extension, void *subdirectory)
+{
+    (void)sel;
+    char path[2048], mapped[2048];
+    struct stat st;
+    int n = snprintf(path, sizeof(path), "%s/%s/%s%s%s", bundle_directory(self), fo_bytes(subdirectory),
+                     fo_bytes(name), *fo_bytes(extension) ? "." : "", fo_bytes(extension));
+    if (n < 0 || (size_t)n >= sizeof(path) || !chm_foundation_map_path(path, mapped, sizeof(mapped)) || stat(mapped, &st)) return NULL;
+    return url_new(NULL, "fileURLWithPath:", fo_string_new(mapped));
+}
 static void *preferred_languages(void)
 {
     fo_array *a = fo_array_new(); if (a) a_push(a, fo_string_new("en")); return a;
