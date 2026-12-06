@@ -1347,6 +1347,22 @@ static double screen_scale(void *cls, const char *sel)
     (void)sel;
     return g_scale;
 }
+static unsigned long screen_max_fps(void *cls, const char *sel)
+{
+    (void)cls;
+    (void)sel;
+    return 60;
+}
+typedef struct {
+    double top, left, bottom, right;
+} ui_edge_insets;
+static ui_edge_insets view_safe_area_insets(void *self, const char *sel)
+{
+    ui_edge_insets insets = { 0, 0, 0, 0 };
+    (void)self;
+    (void)sel;
+    return insets;
+}
 
 static void *bundle_info(void *self, const char *sel)
 {
@@ -1872,8 +1888,13 @@ static const chm_host_method ui_touch_classes[] = {
     {"UIEvent", "touchesForView:", "@@:@", (void *)event_touches_for_view, 0},
     {"UIEvent", "timestamp", "d@:", (void *)event_timestamp, 0}
 };
+static const chm_host_method ui_capability_classes[] = {
+    {"UIScreen", "maximumFramesPerSecond", "Q@:", (void *)screen_max_fps, 0},
+    {"UIView", "safeAreaInsets", "{UIEdgeInsets=dddd}@:", (void *)view_safe_area_insets, 0}
+};
     chm_objc_register_host(s, gles_methods, sizeof(gles_methods) / sizeof(*gles_methods));
     chm_objc_register_host(s, ui_touch_classes, sizeof(ui_touch_classes) / sizeof(*ui_touch_classes));
+    chm_objc_register_host(s, ui_capability_classes, sizeof(ui_capability_classes) / sizeof(*ui_capability_classes));
     chm_objc_register_host(s, metal_methods, sizeof(metal_methods) / sizeof(*metal_methods));
     chm_metal_drawable_ensure(g_vw, g_vh);
     chm_air_init();
