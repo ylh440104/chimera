@@ -968,6 +968,13 @@ static int o_responds(void *self, const char *cmd, const char *sel)
     return chm_objc_find_imp(self, sel) != NULL;
 }
 
+static int o_instances_respond(void *self, const char *cmd, const char *sel)
+{
+    (void)cmd;
+    if (!self || !sel) return 0;
+    return chm_objc_class_responds_to_selector(self, sel);
+}
+
 static int64_t o_length(void *self)
 {
     if (fo_is_string(self))
@@ -2442,7 +2449,8 @@ static const struct {
     { "isKindOfClass:", (void *)o_is_kind },
     { "isMemberOfClass:", (void *)o_is_kind },
     { "respondsToSelector:", (void *)o_responds },
-    { "conformsToProtocol:", (void *)o_yes },
+{"conformsToProtocol:", (void *)o_yes},
+    {"instancesRespondToSelector:", (void *)o_instances_respond},
     { "isProxy", (void *)o_no },
     { "length", (void *)o_length },
     { "lengthOfBytesUsingEncoding:", (void *)o_length },

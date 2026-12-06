@@ -168,6 +168,18 @@ static long string_compare_insensitive(void *self, const char *sel, void *other)
     (void)sel;
     int rc = strcasecmp(fo_bytes(self), fo_bytes(other)); return (rc > 0) - (rc < 0);
 }
+
+static long string_compare_options(void *self, const char *sel, void *other, unsigned long options)
+{
+    (void)sel;
+    const char *a = fo_bytes(self);
+    const char *b = other ? fo_bytes(other) : "";
+    int rc;
+    if (options & 1) rc = strcasecmp(a, b);
+    else rc = strcmp(a, b);
+    if (options & 4) rc = -rc;
+    return (rc > 0) - (rc < 0);
+}
 static int data_write_options(void *self, const char *sel, void *path, unsigned long options, void **error)
 {
     if (error) *error = NULL;

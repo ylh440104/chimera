@@ -394,6 +394,20 @@ void *chm_objc_find_imp(void *self, const char *sel)
     return resolve_imp(self, sel, 0);
 }
 
+int chm_objc_class_responds_to_selector(void *cls, const char *sel)
+{
+    chm_objc_class *c = (chm_objc_class *)cls;
+    int depth = 0;
+    if (!c || !sel) return 0;
+    while (c && depth < 64) {
+        if (method_local(c, sel)) return 1;
+        c = (chm_objc_class *)c->superclass;
+        depth++;
+    }
+    if (chm_foundation_lookup_method(NULL, sel)) return 1;
+    return 0;
+}
+
 int chm_objc_is_kind(void *obj, const char *name)
 {
     if (!obj || !name) return 0;
