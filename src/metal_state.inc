@@ -196,7 +196,7 @@ static ms_object *ms_get(void *object, int kind)
     return entry;
 }
 
-static void ms_release_all(void)
+static __attribute__((unused)) void ms_release_all(void)
 {
     while (ms_objects) {
         ms_object *next = ms_objects->next;
@@ -206,31 +206,31 @@ static void ms_release_all(void)
     }
 }
 
-static void ms_set_u32(void *self, int kind, unsigned int *field, unsigned int value)
+static __attribute__((unused)) void ms_set_u32(void *self, int kind, unsigned int *field, unsigned int value)
 {
     ms_object *entry = ms_get(self, kind);
     if (entry) *field = value;
 }
 
-static void ms_set_float(void *self, int kind, float *field, float value)
+static __attribute__((unused)) void ms_set_float(void *self, int kind, float *field, float value)
 {
     ms_object *entry = ms_get(self, kind);
     if (entry) *field = value;
 }
 
-static void ms_set_object(void *self, int kind, void **field, void *value)
+static __attribute__((unused)) void ms_set_object(void *self, int kind, void **field, void *value)
 {
     ms_object *entry = ms_get(self, kind);
     if (entry) *field = value;
 }
 
-static unsigned int ms_get_u32(void *self, int kind, unsigned int field)
+static __attribute__((unused)) unsigned int ms_get_u32(void *self, int kind, unsigned int field)
 {
     ms_object *entry = ms_find(self, kind);
-    return entry ? entry->depth : field;
+    return entry ? (unsigned int)entry->depth : field;
 }
 
-static unsigned int mg_filter(int metal_filter, int linear, int nearest)
+static __attribute__((unused)) unsigned int mg_filter(int metal_filter, int linear, int nearest)
 {
     return (metal_filter == 0) ? nearest : linear;
 }
@@ -276,7 +276,7 @@ static unsigned int mg_stencil_op(int metal_op)
     }
 }
 
-static unsigned int mg_blend_factor(int metal_factor)
+static __attribute__((unused)) unsigned int mg_blend_factor(int metal_factor)
 {
     switch (metal_factor) {
     case 0: return 0;
@@ -291,7 +291,7 @@ static unsigned int mg_blend_factor(int metal_factor)
     }
 }
 
-static unsigned int mg_blend_op(int metal_op)
+static __attribute__((unused)) unsigned int mg_blend_op(int metal_op)
 {
     switch (metal_op) {
     case 0: return 0x8006;
@@ -315,7 +315,7 @@ static unsigned int mg_primitive(int metal_primitive)
     }
 }
 
-static unsigned int ms_internal_format(unsigned int pixel_format)
+static __attribute__((unused)) unsigned int ms_internal_format(unsigned int pixel_format)
 {
     switch (pixel_format) {
     case 70: return 0x881A;

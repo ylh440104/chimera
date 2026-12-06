@@ -46,7 +46,7 @@ static void add_export(chm_session *s, int img_idx, const char *name, uint64_t a
     e->image_index = img_idx;
 }
 
-static void add_export_alias(chm_session *s, int img_idx, const char *name, uint64_t addr)
+static __attribute__((unused)) void add_export_alias(chm_session *s, int img_idx, const char *name, uint64_t addr)
 {
     if (!name || !name[0] || s->export_count >= CHM_MAX_EXPORTS) return;
     add_export(s, img_idx, name, addr);
@@ -98,27 +98,6 @@ static void walk_trie(chm_session *s, int img_idx, const uint8_t *start, const u
     }
 }
 
-static void collect_undefined_aliases(chm_session *s, int img_idx)
-{
-    chm_image *img = &s->images[img_idx];
-    if (!img->dyld_info) return;
-    for (uint32_t i = 0; i < img->nsyms; i++) {
-        chm_symbol *symbol = &img->syms[i];
-        if ((symbol->type & 0x0e) != 0 || !symbol->name[0]) continue;
-        void *address = chm_objc_session_lookup(s, symbol->name);
-        if (!address) address = chm_frameworks_lookup(symbol->name);
-        if (!address) address = chm_runtime_lookup(symbol->name);
-        if (!address) continue;
-        for (uint32_t j = 0; j < img->ndylibs; j++) {
-            const char *base = strrchr(img->dylibs[j].name, '/');
-            base = base ? base + 1 : img->dylibs[j].name;
-            char alias[CHM_MAX_NAME];
-            snprintf(alias, sizeof(alias), "%s:%s", base, symbol->name);
-            add_export_alias(s, img_idx, alias, (uint64_t)(uintptr_t)address);
-        }
-    }
-}
-
 static void collect_exports(chm_session *s, int img_idx)
 {
     chm_image *img = &s->images[img_idx];
@@ -159,62 +138,6 @@ static void collect_exports(chm_session *s, int img_idx)
     }
     if (start && tend > start)
         walk_trie(s, img_idx, start, tend, start, "", base, 0);
-    if (img->dyld_info && img->dyld_info->bind_size) {
-        const uint8_t *bind = (const uint8_t *)img->file + img->dyld_info->bind_off;
-        const uint8_t *bind_end = bind + img->dyld_info->bind_size;
-        uint32_t segment = UINT32_MAX;
-        uint64_t segment_offset = 0;
-        int32_t ordinal = 0;
-        const char *symbol = NULL;
-        while (bind < bind_end) {
-            uint8_t byte = *bind++;
-            uint8_t op = byte & 0xf0;
-            uint8_t imm = byte & 15;
-            uint64_t value = 0;
-            if (op == 0) {
-                if (!imm) { segment = UINT32_MAX; segment_offset = 0; ordinal = 0; symbol = NULL; }
-                continue;
-            }
-            if (op == 0x10) ordinal = imm;
-            else if (op == 0x20) {
-                value = 0;
-                unsigned shift = 0;
-                while (bind < bind_end && shift < 64) { uint8_t part = *bind++; value |= (uint64_t)(part & 0x7f) << shift; if (!(part & 0x80)) break; shift += 7; }
-                ordinal = (int32_t)value;
-            } else if (op == 0x30) ordinal = imm ? (int32_t)imm - 16 : 0;
-            else if (op == 0x40) {
-                symbol = (const char *)bind;
-                const uint8_t *zero = memchr(bind, 0, (size_t)(bind_end - bind));
-                if (!zero) break;
-                bind = zero + 1;
-            } else if (op == 0x70) {
-                uint64_t offset = 0; unsigned shift = 0;
-                while (bind < bind_end && shift < 64) { uint8_t part = *bind++; offset |= (uint64_t)(part & 0x7f) << shift; if (!(part & 0x80)) break; shift += 7; }
-                segment = imm; segment_offset = offset;
-            } else if (op == 0x80) {
-                uint64_t skip = 0; unsigned shift = 0;
-                while (bind < bind_end && shift < 64) { uint8_t part = *bind++; skip |= (uint64_t)(part & 0x7f) << shift; if (!(part & 0x80)) break; shift += 7; }
-                segment_offset += skip;
-            } else if (op == 0x90 || op == 0xa0 || op == 0xb0 || op == 0xc0) {
-                if (symbol && segment < img->ndylibs) {
-                    char alias[CHM_MAX_NAME];
-                    const char *base_name = strrchr(img->dylibs[segment].name, '/');
-                    base_name = base_name ? base_name + 1 : img->dylibs[segment].name;
-                    snprintf(alias, sizeof(alias), "%s:%s", base_name, symbol);
-                    uint64_t address = base + segment_offset;
-                    add_export_alias(s, img_idx, alias, address);
-                }
-                uint64_t extra = op == 0xb0 ? (uint64_t)imm * 8 : 0;
-                if (op == 0xa0 || op == 0xc0) {
-                    uint64_t skip = 0; unsigned shift = 0;
-                    while (bind < bind_end && shift < 64) { uint8_t part = *bind++; skip |= (uint64_t)(part & 0x7f) << shift; if (!(part & 0x80)) break; shift += 7; }
-                    extra = skip;
-                    if (op == 0xc0) { shift = 0; while (bind < bind_end && shift < 64) { uint8_t part = *bind++; if (!(part & 0x80)) break; shift += 7; } }
-                }
-                segment_offset += 8 + extra;
-            }
-        }
-    }
     chm_session_log(s, "exports[%d]: %d symbols", img_idx, s->export_count - before);
 }
 

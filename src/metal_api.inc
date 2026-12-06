@@ -17,7 +17,7 @@
 #define MA_SCISSOR_TEST 0x0C11
 #define MA_CULL_FACE 0x0B44
 
-static void ma_apply_texture_state(ms_object *texture)
+static __attribute__((unused)) void ma_apply_texture_state(ms_object *texture)
 {
     if (!texture || !texture->name || !mg.ready) return;
     unsigned int target = texture->texture_type == 1 ? MA_TEXTURE_2D : MA_TEXTURE_2D;
@@ -31,23 +31,11 @@ static void ma_apply_texture_state(ms_object *texture)
     mg.tex_parameteri(target, MG_TEXTURE_WRAP_S, (mg_int)mg_wrap(texture->wrap_s, MG_CLAMP_TO_EDGE, 0x2901, 0x8370, 0x812D));
     mg.tex_parameteri(target, MG_TEXTURE_WRAP_T, (mg_int)mg_wrap(texture->wrap_t, MG_CLAMP_TO_EDGE, 0x2901, 0x8370, 0x812D));
 }
-
 static void ma_note_missing(const char *what)
 {
     if (g_sess) chm_session_log(g_sess, "metal: %s", what);
 }
 
-static void ma_descriptor_set(void *descriptor, unsigned int *field, unsigned int value)
-{
-    ms_object *entry = ms_get(descriptor, MS_TEXTUREDESC);
-    if (entry) *field = value;
-}
-
-static unsigned int ma_descriptor_get(void *descriptor, unsigned int *field)
-{
-    ms_object *entry = ms_find(descriptor, MS_TEXTUREDESC);
-    return entry ? *field : 0;
-}
 
 static void ma_texture_descriptor_pixel_format(void *self, const char *sel, unsigned long value)
 {
@@ -774,7 +762,7 @@ static unsigned long ma_texture_depth(void *self, const char *sel)
     return entry ? (unsigned long)entry->depth : 1;
 }
 
-static void *ma_device_new_buffer_bytes_nocopy(void *self, const char *sel, void *bytes, unsigned long length,
+static __attribute__((unused)) void *ma_device_new_buffer_bytes_nocopy(void *self, const char *sel, void *bytes, unsigned long length,
                                                unsigned long options)
 {
     (void)self;
@@ -795,14 +783,14 @@ static void *ma_device_new_buffer_bytes_nocopy(void *self, const char *sel, void
     return object;
 }
 
-static unsigned long ma_buffer_gpu_address(void *self, const char *sel)
+static __attribute__((unused)) unsigned long ma_buffer_gpu_address(void *self, const char *sel)
 {
     (void)sel;
     metal_resource *entry = self ? metal_resource_for(self, METAL_BUFFER) : NULL;
     return entry && entry->bytes ? (unsigned long)(uintptr_t)entry->bytes : 0;
 }
 
-static void *ma_device_new_heap(void *self, const char *sel, void *descriptor)
+static __attribute__((unused)) void *ma_device_new_heap(void *self, const char *sel, void *descriptor)
 {
     (void)self;
     (void)sel;
@@ -818,7 +806,7 @@ static void *ma_device_new_heap(void *self, const char *sel, void *descriptor)
     return object;
 }
 
-static void *ma_heap_new_buffer(void *self, const char *sel, unsigned long length, unsigned long options)
+static __attribute__((unused)) void *ma_heap_new_buffer(void *self, const char *sel, unsigned long length, unsigned long options)
 {
     (void)self;
     (void)sel;
@@ -826,7 +814,7 @@ static void *ma_heap_new_buffer(void *self, const char *sel, unsigned long lengt
     return metal_buffer_new_length(NULL, NULL, length, 0);
 }
 
-static void *ma_heap_new_texture(void *self, const char *sel, void *descriptor)
+static __attribute__((unused)) void *ma_heap_new_texture(void *self, const char *sel, void *descriptor)
 {
     (void)self;
     (void)sel;
@@ -869,14 +857,14 @@ static void ma_command_buffer_present_at_time(void *self, const char *sel, void 
     if (gles.ready && p_swap_buffers) p_swap_buffers(gles.display, gles.surface);
 }
 
-static void ma_encoder_use_heap(void *self, const char *sel, void *heap)
+static __attribute__((unused)) void ma_encoder_use_heap(void *self, const char *sel, void *heap)
 {
     (void)self;
     (void)sel;
     (void)heap;
 }
 
-static void ma_encoder_memory_barrier(void *self, const char *sel)
+static __attribute__((unused)) void ma_encoder_memory_barrier(void *self, const char *sel)
 {
     (void)self;
     (void)sel;
@@ -1134,20 +1122,6 @@ static void *ma_device_new_library_file(void *self, const char *sel, void *path,
                         summary ? summary : "(air backend unavailable)");
     chm_air_free(summary);
     return object;
-}
-
-static void *ma_device_create_system_default(void *cls, const char *sel)
-{
-    (void)cls;
-    (void)sel;
-    return metal_device_default();
-}
-
-static void *ma_device_copy_all(void *cls, const char *sel)
-{
-    (void)cls;
-    (void)sel;
-    return metal_devices_all();
 }
 
 static unsigned long ma_device_max_buffer_length(void *self, const char *sel)
