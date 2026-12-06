@@ -63,12 +63,12 @@ static void handler(int sig, siginfo_t *info, void *ctx)
         siglongjmp(g_probe_jump, 1);
     if (info && darwin_tls_page((uint64_t)(uintptr_t)info->si_addr)) {
         int mapped = darwin_tls_fill((uint64_t)(uintptr_t)info->si_addr);
-#ifdef __ANDROID__
-        __android_log_print(ANDROID_LOG_ERROR, "ChimeraProbe", "tls vector 0x%llx map=%d",
-                            (unsigned long long)((uint64_t)(uintptr_t)info->si_addr & ~(uint64_t)0xffff), mapped);
-#endif
-        dprintf(2, "[chimera] tls vector 0x%llx map=%d\n",
-                (unsigned long long)((uint64_t)(uintptr_t)info->si_addr & ~(uint64_t)0xffff), mapped);
+        {
+            chm_session *session = chm_foundation_session();
+            if (session)
+                chm_session_log(session, "tls vector 0x%llx map=%d",
+                                (unsigned long long)((uint64_t)(uintptr_t)info->si_addr & ~(uint64_t)0xffff), mapped);
+        }
         if (!mapped)
             return;
     }
