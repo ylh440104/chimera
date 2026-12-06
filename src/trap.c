@@ -28,12 +28,40 @@ static _Thread_local uint64_t g_far;
 static _Thread_local int g_signal;
 static _Thread_local int g_installed;
 
+static int darwin_tls_page(uint64_t address)
+{
+    uint64_t base = address & ~(uint64_t)0xffff;
+    return base >= UINT64_C(0x300000000) && base < UINT64_C(0x400000000);
+}
+
+static int darwin_tls_fill(uint64_t address)
+{
+    uint64_t base = address & ~(uint64_t)0xffff;
+#if defined(__aarch64__)
+    register long x8 __asm__("x8") = 222;
+    register long x0 __asm__("x0") = (long)base;
+    register long x1 __asm__("x1") = 65536;
+    register long x2 __asm__("x2") = 3;
+    register long x3 __asm__("x3") = 0x22;
+    register long x4 __asm__("x4") = -1;
+    register long x5 __asm__("x5") = 0;
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5) : "memory");
+    return x0 >= 0 ? 0 : (int)(-x0);
+#else
+    (void)base;
+    return -1;
+#endif
+}
+
 static void handler(int sig, siginfo_t *info, void *ctx)
 {
     ucontext_t *uc = ctx;
-
     if (g_probing)
         siglongjmp(g_probe_jump, 1);
+    if (info && darwin_tls_page((uint64_t)(uintptr_t)info->si_addr)) {
+        if (!darwin_tls_fill((uint64_t)(uintptr_t)info->si_addr))
+            return;
+    }
     if (!g_armed) {
         Dl_info fault_info;
         Dl_info return_info;
