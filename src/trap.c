@@ -2,11 +2,13 @@
 #include "chm_session.h"
 
 #include <dlfcn.h>
+#include <errno.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <ucontext.h>
 #include <unistd.h>
 #ifdef __ANDROID__
@@ -40,20 +42,11 @@ static int darwin_tls_page(uint64_t address)
 static int darwin_tls_fill(uint64_t address)
 {
     uint64_t base = address & ~(uint64_t)0xffff;
-#if defined(__aarch64__)
-    register long x8 __asm__("x8") = 222;
-    register long x0 __asm__("x0") = (long)base;
-    register long x1 __asm__("x1") = 65536;
-    register long x2 __asm__("x2") = 3;
-    register long x3 __asm__("x3") = 0x22;
-    register long x4 __asm__("x4") = -1;
-    register long x5 __asm__("x5") = 0;
-    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8), "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5) : "memory");
-    return x0 >= 0 ? 0 : (int)(-x0);
-#else
-    (void)base;
-    return -1;
-#endif
+    void *area = mmap((void *)(uintptr_t)base, 65536, PROT_READ | PROT_WRITE,
+                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+    if (area == MAP_FAILED)
+        return errno ? errno : 1;
+    return 0;
 }
 
 static void handler(int sig, siginfo_t *info, void *ctx)
@@ -64,7 +57,7 @@ static void handler(int sig, siginfo_t *info, void *ctx)
     if (info && darwin_tls_page((uint64_t)(uintptr_t)info->si_addr)) {
         int mapped = darwin_tls_fill((uint64_t)(uintptr_t)info->si_addr);
         {
-            chm_session *session = chm_foundation_session();
+            chm_session *session = chm_libc_session();
             if (session)
                 chm_session_log(session, "tls vector 0x%llx map=%d",
                                 (unsigned long long)((uint64_t)(uintptr_t)info->si_addr & ~(uint64_t)0xffff), mapped);

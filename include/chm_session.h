@@ -115,6 +115,7 @@ void chm_objc_record_probe(const char *sel, int answer);
 int chm_objc_is_kind(void *obj, const char *name);
 void *chm_objc_resolve_super2_imp(void *super_ptr, const char *sel);
 void chm_objc_dump_trace(chm_session *s);
+chm_session *chm_libc_session(void);
 const char *chm_objc_class_name(void *cls);
 void *chm_objc_get_class(const char *name);
 
