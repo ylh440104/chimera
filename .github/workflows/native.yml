@@ -63,6 +63,7 @@ jobs:
       - name: session build
         run: |
           SRC="src/macho.c src/fixups.c src/session.c src/objc.c src/objc_arm64.S \
+               src/tlv.c src/tlv_arm64.S \
                src/libcshim.c src/dispatch.c src/foundation.c src/frameworks.c \
                src/format.c src/uikit.c src/scene.c src/scene_manifest.c yxml.o \
                src/trap.c src/loader.c src/swift_bridge.c src/gles_bridge.c"
@@ -335,6 +336,12 @@ jobs:
 
           if-no-files-found: error
 
+      - name: thread-local variable regression
+        run: |
+          clang-18 -target arm64-apple-ios15.0 -O2 -fno-objc-arc -fno-builtin -fno-stack-protector -c tests/darwin_tlv.m -o abi-results/darwin_tlv.o
+          ld64.lld-18 -arch arm64 -platform_version ios 15.0 15.0 -e _main -fixup_chains -undefined dynamic_lookup -o abi-results/darwin_tlv abi-results/darwin_tlv.o
+          cc -O2 -g -Wall -Wextra -Werror -std=gnu11 -pthread -Iinclude -o test_tlv tests/test_tlv.c src/macho.c src/fixups.c src/tlv.c src/tlv_arm64.S
+          ./test_tlv "$PWD/abi-results/darwin_tlv" | grep -Fx 'tlv ok'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

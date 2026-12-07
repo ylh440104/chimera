@@ -11,6 +11,8 @@ add_library(chimera SHARED
         ${ROOT}/src/session.c
         ${ROOT}/src/objc.c
         ${ROOT}/src/objc_arm64.S
+        ${ROOT}/src/tlv.c
+        ${ROOT}/src/tlv_arm64.S
         ${ROOT}/src/libcshim.c
         ${ROOT}/src/dispatch.c
         ${ROOT}/src/foundation.c

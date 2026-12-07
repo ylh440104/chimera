@@ -643,47 +643,7 @@ static void unwind_resume_impl(void **frame)
     abort();
 }
 
-typedef struct {
-    void *(*thunk)(void *);
-    unsigned long key;
-    unsigned long offset;
-} chm_tlv_descriptor;
-
-static void *tlv_bootstrap_impl(void *descriptor)
-{
-    chm_tlv_descriptor *desc = descriptor;
-    if (!desc || !desc->thunk)
-        return NULL;
-    return desc->thunk(descriptor);
-}
-
-typedef struct {
-    void (*destructor)(void *);
-    void *object;
-} chm_tlv_atexit_entry;
-
-static chm_tlv_atexit_entry g_tlv_atexit[64];
-static int g_tlv_atexit_count;
-
-static void chm_tlv_atexit_run(void)
-{
-    while (g_tlv_atexit_count > 0) {
-        chm_tlv_atexit_entry entry = g_tlv_atexit[--g_tlv_atexit_count];
-        entry.destructor(entry.object);
-    }
-}
-
-static int tlv_atexit_impl(void (*destructor)(void *), void *object)
-{
-    if (!destructor || g_tlv_atexit_count >= 64)
-        return -1;
-    if (!g_tlv_atexit_count && atexit(chm_tlv_atexit_run) != 0)
-        return -1;
-    g_tlv_atexit[g_tlv_atexit_count].destructor = destructor;
-    g_tlv_atexit[g_tlv_atexit_count].object = object;
-    g_tlv_atexit_count++;
-    return 0;
-}
+_Static_assert(sizeof(void *) * 3 == 24, "Darwin TLV descriptors are three pointers");
 
 static unsigned int dyld_image_count_impl(void)
 {
@@ -1137,8 +1097,8 @@ static const chm_entry g_entries[] = {
     FN("__dyld_get_image_vmaddr_slide", dyld_get_image_vmaddr_slide_impl, "dyld"),
     FN("__dyld_register_func_for_add_image", dyld_register_func_for_add_image_impl, "dyld"),
     FN("dyld_stub_binder", dyld_stub_binder_impl, "dyld"),
-    FN("__tlv_bootstrap", tlv_bootstrap_impl, "libc.tlv"),
-    FN("__tlv_atexit", tlv_atexit_impl, "libc.tlv"),
+    FN("__tlv_bootstrap", chm_tlv_bootstrap_entry, "libc.tlv"),
+    FN("__tlv_atexit", chm_tlv_atexit, "libc.tlv"),
     FN("__Unwind_Resume", unwind_resume_impl, "unwind"),
     { NULL, NULL, NULL }
 };

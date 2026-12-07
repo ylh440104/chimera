@@ -290,6 +290,11 @@ typedef struct chm_image {
 
 int chm_open(chm_image *img, const char *path);
 void chm_close(chm_image *img);
+int chm_tlv_setup_image(chm_image *img);
+void *chm_tlv_bootstrap_entry(void *descriptor);
+void *chm_tlv_get_addr(void *descriptor);
+int chm_tlv_atexit(void (*destructor)(void *), void *object);
+void chm_tlv_thread_exit(void);
 int chm_map(chm_image *img, uint64_t slide);
 int chm_map_default(chm_image *img);
 int chm_fixup(chm_image *img);

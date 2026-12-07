@@ -571,6 +571,10 @@ int chm_session_load(chm_session *s, const char *exe_path)
             chm_session_log(s, "bind[%d] failed: %s", idx, s->images[idx].error);
             return -1;
         }
+        if (chm_tlv_setup_image(&s->images[idx])) {
+            chm_session_log(s, "tlv[%d] failed: %s", idx, s->images[idx].error);
+            return -1;
+        }
         chm_session_log(s, "bound[%d]: bind=%u missing=%u rebase=%u exec=%d",
                         idx, s->images[idx].nfixup_bind, s->images[idx].nfixup_missing,
                         s->images[idx].nfixup_rebase, s->images[idx].executable);
@@ -627,6 +631,10 @@ int chm_session_load_image(chm_session *s, const char *path)
     s->images[slot].resolver_context = s;
     if (chm_bind_image(&s->images[slot]) || chm_protect(&s->images[slot])) {
         chm_session_log(s, "bundle load: bind %s failed: %s", path, s->images[slot].error);
+        return -1;
+    }
+    if (chm_tlv_setup_image(&s->images[slot])) {
+        chm_session_log(s, "bundle load: tlv %s failed: %s", path, s->images[slot].error);
         return -1;
     }
     chm_session_log(s, "bound[%d]: bind=%u missing=%u rebase=%u exec=%d",
