@@ -78,6 +78,11 @@ static void values_destroy(void *value)
         free(state);
         return;
     }
+    if (pthread_setspecific(values_key, NULL)) {
+        pthread_setspecific(guard_key, NULL);
+        free(state);
+        return;
+    }
     for (int iteration = 0; iteration < ITERATIONS; ++iteration) {
         if (pthread_setspecific(guard_key, state))
             break;

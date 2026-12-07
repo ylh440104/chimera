@@ -2675,9 +2675,9 @@ void chm_foundation_init(chm_session *s)
     chm_objc_register_host(s, extra_foundation_methods, sizeof(extra_foundation_methods) / sizeof(*extra_foundation_methods));
     for (k = 0; g_methods[k].sel; k++) {
         chm_method_reg m;
+        const char *class_name = NULL;
 
         m.cls = NULL;
-        const char *class_name = NULL;
         if (!strcmp(g_methods[k].sel, "bundleWithURL:") ||
             !strcmp(g_methods[k].sel, "bundleWithPath:") ||
             !strcmp(g_methods[k].sel, "bundleWithIdentifier:") ||

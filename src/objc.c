@@ -467,7 +467,7 @@ void *chm_objc_resolve_super2_imp(void *super_ptr, const char *sel)
         depth++;
     }
     void *fallback = lookup_registered(g_active_session, sel, 0, NULL);
-    return fallback ? fallback : chm_foundation_lookup_method(NULL, sel);
+    return fallback ? fallback : chm_foundation_lookup_method(class_name(c), sel);
 }
 
 void chm_objc_session_init(chm_session *s)

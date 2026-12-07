@@ -72,7 +72,6 @@ static pt_guest_key_slot pt_guest_keys[PT_GUEST_KEY_LIMIT];
 static int pt_guest_values_error;
 static void pt_guest_values_destroy(void *value);
 static void pt_guest_thread_exit(void);
-static void pt_guest_run_thread_destructors(void);
 static pthread_key_t pt_guest_guard_key;
 static pthread_once_t pt_guest_guard_once = PTHREAD_ONCE_INIT;
 static int pt_guest_guard_error;
@@ -229,21 +228,10 @@ static void pt_guest_thread_exit(void)
     if (pt_guest_values_error)
         return;
     pt_guest_values *values = pthread_getspecific(pt_guest_guard_key);
-    if (values)
+    if (values) {
+        pthread_setspecific(pt_guest_values_key, NULL);
         pt_guest_values_destroy(values);
-}
-
-static void pt_guest_run_thread_destructors(void)
-{
-    pthread_once(&pt_guest_guard_once, pt_guest_guard_create);
-    if (pt_guest_guard_error)
-        return;
-    pthread_once(&pt_guest_values_once, pt_guest_values_init);
-    if (pt_guest_values_error)
-        return;
-    pt_guest_values *values = pthread_getspecific(pt_guest_guard_key);
-    if (values)
-        pt_guest_values_destroy(values);
+    }
 }
 
 static void *pt_guest_getspecific(uint64_t key)
@@ -425,7 +413,6 @@ static int pt_invoke(void *context)
     if (!sigsetjmp(pt_exit_jump, 1)) thread->result = thread->start(thread->argument);
     pt_exit_ready = 0;
     pt_guest_thread_exit();
-    pt_guest_run_thread_destructors();
     chm_tlv_thread_exit();
     return 0;
 }
