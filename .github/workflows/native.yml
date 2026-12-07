@@ -53,7 +53,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: crypto-native
-          key: openssl-3.5.9-linux-aarch64-v1
+          key: openssl-3.5.9-linux-aarch64-no-ocsp-ct-srp-dsa-dh-v2
       - name: Build pinned certificate verifier
         run: sh tools/build_crypto.sh linux-aarch64 "$PWD/crypto-native"
       - name: Certificate fixtures
