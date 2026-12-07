@@ -184,7 +184,7 @@ static void pt_guest_values_destroy(void *value)
 static int pt_guest_key_create(uint64_t *key, void (*destructor)(void *))
 {
     if (!key)
-        return EINVAL;
+        return io_errno(EINVAL);
     pthread_mutex_lock(&pt_guest_key_lock);
     for (unsigned index = 0; index < PT_GUEST_KEY_LIMIT; ++index) {
         pt_guest_key_slot *slot = &pt_guest_keys[index];
@@ -206,12 +206,12 @@ static int pt_guest_key_delete(uint64_t key)
     unsigned index;
     uint32_t generation;
     if (pt_guest_key_decode(key, &index, &generation))
-        return EINVAL;
+        return io_errno(EINVAL);
     pthread_mutex_lock(&pt_guest_key_lock);
     pt_guest_key_slot *slot = &pt_guest_keys[index];
     if (!slot->allocated || slot->generation != generation) {
         pthread_mutex_unlock(&pt_guest_key_lock);
-        return EINVAL;
+        return io_errno(EINVAL);
     }
     slot->allocated = 0;
     slot->destructor = NULL;
@@ -249,10 +249,10 @@ static int pt_guest_setspecific(uint64_t key, const void *value)
     unsigned index;
     uint32_t generation;
     if (!pt_guest_key_lookup(key, &index, &generation, NULL))
-        return EINVAL;
+        return io_errno(EINVAL);
     pt_guest_values *values = pt_guest_values_get(value != NULL);
     if (!values && value)
-        return ENOMEM;
+        return io_errno(ENOMEM);
     if (values) {
         values->values[index] = (void *)value;
         values->generations[index] = value ? generation : 0;

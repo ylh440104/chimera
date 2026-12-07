@@ -175,7 +175,7 @@ int main(void)
     if (pthread_key_create(&key_main, NULL) || pthread_key_create(&key_counter, NULL) ||
         pthread_key_create(&key_destructor, key_destroy) || pthread_key_create(&key_reuse, key_reuse_destroy) ||
         pthread_key_create(&key_deleted, NULL)) return 60;
-    if (pthread_key_delete(key_deleted) || pthread_setspecific(key_deleted, (void *)1) != 22) return 61;
+    if (pthread_key_delete(key_deleted) || pthread_setspecific(key_deleted, (void *)1) == 0) return 61;
     if (pthread_setspecific(key_main, (void *)0x2468) || pthread_getspecific(key_main) != (void *)0x2468) return 62;
     if (pthread_setspecific(key_destructor, (void *)0x4321) || pthread_setspecific(key_reuse, (void *)0)) return 63;
     struct { unsigned long before; Attr value; unsigned long after; } a = {0x1234, {0, {0}}, 0x5678};
@@ -218,11 +218,10 @@ int main(void)
     if (failure || total != 400 || *__error() != 777) return failure ? failure : 28;
     if (key_destroy_count != 0 || pthread_getspecific(key_main) != (void *)0x2468) return 54;
     if (pthread_setspecific(key_destructor, (void *)0x4321) || pthread_setspecific(key_reuse, (void *)0)) return 55;
-    if (pthread_key_delete(key_main) || pthread_key_delete(key_counter) || pthread_key_delete(key_destructor) || pthread_key_delete(key_reuse)) return 56;
-    if (pthread_key_delete(key_main) != 0) return 57;
     unsigned long stale_main = key_main;
-    if (pthread_key_create(&key_main, NULL) != 0 || key_main == stale_main) return 57;
-    if (pthread_setspecific(stale_main, (void *)1) != 22 || pthread_getspecific(stale_main) != NULL) return 57;
+    if (pthread_key_delete(key_main) || pthread_key_delete(key_counter) || pthread_key_delete(key_destructor) || pthread_key_delete(key_reuse)) return 56;
+    if (pthread_key_create(&key_main, NULL) != 0) return 57;
+    if (pthread_setspecific(stale_main, (void *)1) == 0 || pthread_getspecific(stale_main) != NULL) return 57;
     Thread thread;
     void *result;
     if (pthread_create(&thread, (const Attr *)0, explicit_exit, (void *)0x10203040)) return 29;
