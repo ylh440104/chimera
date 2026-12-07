@@ -3,6 +3,7 @@ typedef struct { long signature; char opaque[56]; } Attr;
 typedef struct { long signature; char opaque[56]; } Mutex;
 typedef struct { long signature; char opaque[8]; } MutexAttr;
 typedef void *Thread;
+#define NULL ((void *)0)
 
 extern int pthread_create(Thread *, const Attr *, void *(*)(void *), void *);
 extern int pthread_join(Thread, void **);
@@ -29,6 +30,10 @@ extern int pthread_mutex_destroy(Mutex *);
 extern int pthread_mutex_lock(Mutex *);
 extern int pthread_mutex_trylock(Mutex *);
 extern int pthread_mutex_unlock(Mutex *);
+extern int pthread_key_create(unsigned long *, void (*)(void *));
+extern int pthread_key_delete(unsigned long);
+extern void *pthread_getspecific(unsigned long);
+extern int pthread_setspecific(unsigned long, const void *);
 extern int *__error(void);
 extern int pipe(int *);
 extern long read(int, void *, Size);
@@ -46,6 +51,22 @@ extern void dispatch_async_f(void *, void *, void (*)(void *));
 extern void *memset(void *, int, Size);
 extern void abort(void);
 
+static unsigned long key_main, key_counter, key_destructor, key_reuse, key_deleted;
+static int key_destroy_count;
+static int failure;
+
+static void key_destroy(void *value)
+{
+    if (value != (void *)0x4321) failure = 50;
+    key_destroy_count++;
+}
+
+static void key_reuse_destroy(void *value)
+{
+    long iteration = (long)value;
+    if (iteration < 2 && pthread_setspecific(key_reuse, (void *)(iteration + 1))) failure = 51;
+}
+
 static Mutex normal = {0x32AAABA7, {0}};
 static Mutex recursive = {0x32AAABA2, {0}};
 static Mutex checked = {0x32AAABA1, {0}};
@@ -53,7 +74,8 @@ static Mutex stop_lock = {0x32AAABA7, {0}};
 static Thread main_thread, workers[4], main_worker, stop_thread;
 static Thread seen[4];
 static int *errno_cells[4];
-static int total, failure, main_called, main_started, main_finished, stop_started, stop_finished;
+static int total, main_called, main_started, main_finished, stop_started, stop_finished;
+static int key_counter_seen[4];
 static int stop_pipe[2];
 static void *ready, *finished, *pause_sem;
 
@@ -65,6 +87,10 @@ static void *counter(void *argument)
     seen[index] = pthread_self();
     errno_cells[index] = __error();
     *__error() = 100 + index;
+    if (pthread_getspecific(key_counter) != NULL) failure = 52;
+    if (pthread_setspecific(key_counter, (void *)(long)(index + 1)) ||
+        pthread_getspecific(key_counter) != (void *)(long)(index + 1)) failure = 53;
+    key_counter_seen[index] = (int)(long)pthread_getspecific(key_counter);
     if (pthread_equal(main_thread, seen[index]) || !pthread_equal(seen[index], pthread_self())) failure = 20;
     if (pthread_join(pthread_self(), (void **)0) != 11) failure = 21;
     if (pthread_mutex_trylock(&normal) != 16) failure = 22;
@@ -83,6 +109,7 @@ static void *counter(void *argument)
 
 static void *explicit_exit(void *argument)
 {
+    if (pthread_setspecific(key_destructor, (void *)0x4321) || pthread_setspecific(key_reuse, (void *)0)) failure = 58;
     pthread_exit(argument);
 }
 
@@ -145,6 +172,12 @@ static void *fault_thread(void *context)
 
 int main(void)
 {
+    if (pthread_key_create(&key_main, NULL) || pthread_key_create(&key_counter, NULL) ||
+        pthread_key_create(&key_destructor, key_destroy) || pthread_key_create(&key_reuse, key_reuse_destroy) ||
+        pthread_key_create(&key_deleted, NULL)) return 60;
+    if (pthread_key_delete(key_deleted) || pthread_setspecific(key_deleted, (void *)1) != 22) return 61;
+    if (pthread_setspecific(key_main, (void *)0x2468) || pthread_getspecific(key_main) != (void *)0x2468) return 62;
+    if (pthread_setspecific(key_destructor, (void *)0x4321) || pthread_setspecific(key_reuse, (void *)0)) return 63;
     struct { unsigned long before; Attr value; unsigned long after; } a = {0x1234, {0, {0}}, 0x5678};
     struct { unsigned long before; MutexAttr value; unsigned long after; } ma = {0xABCD, {0, {0}}, 0xDCBA};
     struct { unsigned long before; Mutex value; unsigned long after; } m;
@@ -179,14 +212,22 @@ int main(void)
     for (int i = 0; i < 4; i++) {
         void *result;
         if (pthread_join(workers[i], &result) || result != (void *)(long)(i + 7)) return 25;
-        if (!pthread_equal(workers[i], seen[i]) || errno_cells[i] == __error()) return 26;
+        if (!pthread_equal(workers[i], seen[i]) || errno_cells[i] == __error() || key_counter_seen[i] != i + 1) return 26;
         for (int j = 0; j < i; j++) if (errno_cells[i] == errno_cells[j]) return 27;
     }
     if (failure || total != 400 || *__error() != 777) return failure ? failure : 28;
+    if (key_destroy_count != 0 || pthread_getspecific(key_main) != (void *)0x2468) return 54;
+    if (pthread_setspecific(key_destructor, (void *)0x4321) || pthread_setspecific(key_reuse, (void *)0)) return 55;
+    if (pthread_key_delete(key_main) || pthread_key_delete(key_counter) || pthread_key_delete(key_destructor) || pthread_key_delete(key_reuse)) return 56;
+    if (pthread_key_delete(key_main) != 0) return 57;
+    unsigned long stale_main = key_main;
+    if (pthread_key_create(&key_main, NULL) != 0 || key_main == stale_main) return 57;
+    if (pthread_setspecific(stale_main, (void *)1) != 22 || pthread_getspecific(stale_main) != NULL) return 57;
     Thread thread;
     void *result;
     if (pthread_create(&thread, (const Attr *)0, explicit_exit, (void *)0x10203040)) return 29;
     if (pthread_join(thread, &result) || result != (void *)0x10203040 || pthread_join(thread, &result) != 3) return 32;
+    if (key_destroy_count != 1 || failure) return 59;
     if (pthread_attr_setdetachstate(&a.value, 2) || pthread_create(&thread, &a.value, detached, (void *)0)) return 33;
     if (pthread_join(thread, &result) != 22 || dispatch_semaphore_wait(finished, deadline())) return 34;
     if (pthread_create(&thread, (const Attr *)0, detached, (void *)0) || pthread_detach(thread) || pthread_detach(thread) != 22) return 35;

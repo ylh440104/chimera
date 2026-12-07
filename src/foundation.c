@@ -2677,6 +2677,14 @@ void chm_foundation_init(chm_session *s)
         chm_method_reg m;
 
         m.cls = NULL;
+        const char *class_name = NULL;
+        if (!strcmp(g_methods[k].sel, "bundleWithURL:") ||
+            !strcmp(g_methods[k].sel, "bundleWithPath:") ||
+            !strcmp(g_methods[k].sel, "bundleWithIdentifier:") ||
+            !strcmp(g_methods[k].sel, "mainBundle")) class_name = "NSBundle";
+        else if (!strcmp(g_methods[k].sel, "processInfo")) class_name = "NSProcessInfo";
+        else if (!strcmp(g_methods[k].sel, "defaultManager")) class_name = "NSFileManager";
+        if (class_name) m.cls = chm_foundation_lookup_metaclass(class_name);
         snprintf(m.sel, sizeof(m.sel), "%s", g_methods[k].sel);
         if (!g_methods[k].imp)
             continue;

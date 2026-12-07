@@ -4,6 +4,19 @@
 #include "foundation_defaults.inc"
 #include "foundation_bundle.inc"
 
+static void *bundle_with_url(void *cls, const char *sel, void *url)
+{
+    (void)cls;
+    (void)sel;
+    net_object *value = net_find(url);
+    if (!value || !value->address)
+        return NULL;
+    const char *path = value->address;
+    if (!strncmp(path, "file://", 7))
+        path += 7;
+    return bundle_at_path(NULL, "bundleWithPath:", fo_string_new(path));
+}
+
 static long string_compare(void *self, const char *sel, void *other)
 {
     (void)sel;
@@ -197,6 +210,18 @@ static void *bundle_resource(void *self, const char *sel, void *name, void *exte
     return fo_string_new(mapped);
 }
 
+static void *bundle_resource_in_directory(void *self, const char *sel, void *name, void *extension, void *directory)
+{
+    (void)sel;
+    char path[2048], mapped[2048];
+    struct stat st;
+    int n = snprintf(path, sizeof(path), "%s/%s/%s%s%s", bundle_directory(self), fo_bytes(directory),
+                     fo_bytes(name), *fo_bytes(extension) ? "." : "", fo_bytes(extension));
+    if (n < 0 || (size_t)n >= sizeof(path) || !chm_foundation_map_path(path, mapped, sizeof(mapped)) || stat(mapped, &st))
+        return NULL;
+    return fo_string_new(mapped);
+}
+
 static void *bundle_resource_url(void *self, const char *sel, void *name, void *extension)
 {
     char path[2048];
@@ -205,7 +230,6 @@ static void *bundle_resource_url(void *self, const char *sel, void *name, void *
     snprintf(path, sizeof(path), "%s", fo_bytes(found));
     return url_new(NULL, "fileURLWithPath:", fo_string_new(path));
 }
-
 static void *bundle_resource_url_subdirectory(void *self, const char *sel, void *name, void *extension, void *subdirectory)
 {
     (void)sel;

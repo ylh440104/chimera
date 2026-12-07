@@ -273,15 +273,20 @@ int chm_objc_session_add_method(chm_session *s, const chm_method_reg *m)
     return 0;
 }
 
-static void *lookup_registered(chm_session *s, const char *sel)
+static void *lookup_registered(chm_session *s, const char *sel, int class_only, const char *class_name)
 {
-    int i;
-
     if (!s || !sel)
         return NULL;
-    for (i = 0; i < s->method_count; i++) {
-        if (strcmp(s->methods[i].sel, sel) == 0)
+    void *target_class = class_only && class_name ? chm_foundation_lookup_metaclass(class_name) : NULL;
+    for (int i = 0; i < s->method_count; ++i) {
+        if (strcmp(s->methods[i].sel, sel) != 0)
+            continue;
+        if (class_only) {
+            if (target_class && s->methods[i].cls == target_class)
+                return s->methods[i].imp;
+        } else if (!s->methods[i].cls) {
             return s->methods[i].imp;
+        }
     }
     return NULL;
 }
@@ -374,10 +379,22 @@ static void *resolve_imp(void *self, const char *sel, int report)
     else {
         fallback = chm_scene_method(self, sel);
         if (!fallback)
-            fallback = lookup_registered(g_active_session, sel);
+            fallback = lookup_registered(g_active_session, sel, 0, NULL);
     }
-    if (!fallback)
-        fallback = chm_foundation_lookup_method(NULL, sel);
+    if (!fallback && class_receiver(self)) {
+        const char *lookup_class = origin;
+        for (int i = 0; g_active_session && i < g_active_session->class_count; ++i) {
+            if (g_active_session->classes[i].meta == self) {
+                lookup_class = g_active_session->classes[i].name;
+                break;
+            }
+        }
+        if (class_receiver(((chm_objc_class *)self)->isa))
+            lookup_class = class_name((chm_objc_class *)((chm_objc_class *)self)->isa);
+        fallback = lookup_registered(g_active_session, sel, 1, lookup_class);
+        if (!fallback)
+            fallback = chm_foundation_lookup_method(lookup_class, sel);
+    }
     trace_msg(origin, sel, fallback);
     if (!fallback && report && g_active_session)
         chm_session_log(g_active_session, "selector miss: %c[%s %s]", class_receiver(self) ? '+' : '-', origin, sel);
@@ -404,7 +421,12 @@ int chm_objc_class_responds_to_selector(void *cls, const char *sel)
         c = (chm_objc_class *)c->superclass;
         depth++;
     }
-    if (chm_foundation_lookup_method(NULL, sel)) return 1;
+    if (class_receiver(cls)) {
+        const char *name = class_receiver((void *)((chm_objc_class *)cls)->isa) ?
+            class_name((chm_objc_class *)((chm_objc_class *)cls)->isa) : class_name((chm_objc_class *)cls);
+        if (chm_foundation_lookup_method(name, sel)) return 1;
+        if (lookup_registered(g_active_session, sel, 1, name)) return 1;
+    }
     return 0;
 }
 
@@ -444,7 +466,7 @@ void *chm_objc_resolve_super2_imp(void *super_ptr, const char *sel)
         c = (chm_objc_class *)c->superclass;
         depth++;
     }
-    void *fallback = lookup_registered(g_active_session, sel);
+    void *fallback = lookup_registered(g_active_session, sel, 0, NULL);
     return fallback ? fallback : chm_foundation_lookup_method(NULL, sel);
 }
 

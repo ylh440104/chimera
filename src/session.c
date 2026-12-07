@@ -669,8 +669,9 @@ static void chm_tls_prepare(chm_session *s)
     void *area = mmap((void *)tp, span, PROT_READ | PROT_WRITE,
                       MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
     if (area == MAP_FAILED) {
-        if (s) chm_session_log(s, "tls: could not reserve %zu bytes at 0x%llx: %s",
-                               span, (unsigned long long)tp, strerror(errno));
+        if (s && errno != EEXIST)
+            chm_session_log(s, "tls: could not reserve %zu bytes at 0x%llx: %s",
+                            span, (unsigned long long)tp, strerror(errno));
         return;
     }
     if (s) chm_session_log(s, "tls: reserved %zu bytes at 0x%llx", span, (unsigned long long)tp);

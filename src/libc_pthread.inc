@@ -52,6 +52,225 @@ static _Thread_local unsigned long pt_local_epoch;
 static _Thread_local pt_thread *pt_current;
 static _Thread_local sigjmp_buf pt_exit_jump;
 static _Thread_local int pt_exit_ready;
+#define PT_GUEST_KEY_LIMIT 1024
+#define PT_GUEST_KEY_INDEX_MASK 1023
+#define PT_GUEST_KEY_GENERATION_MAX 0x003fffff
+#define PT_GUEST_DESTRUCTOR_ITERATIONS 4
+typedef struct {
+    int allocated;
+    uint32_t generation;
+    void (*destructor)(void *);
+} pt_guest_key_slot;
+typedef struct {
+    void *values[PT_GUEST_KEY_LIMIT];
+    uint32_t generations[PT_GUEST_KEY_LIMIT];
+} pt_guest_values;
+static pthread_mutex_t pt_guest_key_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_key_t pt_guest_values_key;
+static pthread_once_t pt_guest_values_once = PTHREAD_ONCE_INIT;
+static pt_guest_key_slot pt_guest_keys[PT_GUEST_KEY_LIMIT];
+static int pt_guest_values_error;
+static void pt_guest_values_destroy(void *value);
+static void pt_guest_thread_exit(void);
+static void pt_guest_run_thread_destructors(void);
+static pthread_key_t pt_guest_guard_key;
+static pthread_once_t pt_guest_guard_once = PTHREAD_ONCE_INIT;
+static int pt_guest_guard_error;
+
+static void pt_guest_values_init(void)
+{
+    pt_guest_values_error = pthread_key_create(&pt_guest_values_key, pt_guest_values_destroy);
+}
+
+static void pt_guest_guard_create(void)
+{
+    pt_guest_guard_error = pthread_key_create(&pt_guest_guard_key, NULL);
+}
+
+static pt_guest_values *pt_guest_values_get(int create)
+{
+    pthread_once(&pt_guest_guard_once, pt_guest_guard_create);
+    if (pt_guest_guard_error)
+        return NULL;
+    pthread_once(&pt_guest_values_once, pt_guest_values_init);
+    if (pt_guest_values_error)
+        return NULL;
+    pt_guest_values *values = pthread_getspecific(pt_guest_guard_key);
+    if (values)
+        return values;
+    values = pthread_getspecific(pt_guest_values_key);
+    if (values) {
+        if (pthread_setspecific(pt_guest_guard_key, values))
+            return NULL;
+        return values;
+    }
+    if (!create)
+        return NULL;
+    values = calloc(1, sizeof(*values));
+    if (!values || pthread_setspecific(pt_guest_values_key, values)) {
+        free(values);
+        return NULL;
+    }
+    if (pthread_setspecific(pt_guest_guard_key, values)) {
+        pthread_setspecific(pt_guest_values_key, NULL);
+        free(values);
+        return NULL;
+    }
+    return values;
+}
+
+static int pt_guest_key_decode(uint64_t key, unsigned *index, uint32_t *generation)
+{
+    if (!key || key > UINT32_MAX)
+        return EINVAL;
+    uint32_t value = (uint32_t)key;
+    *index = value & PT_GUEST_KEY_INDEX_MASK;
+    *generation = value >> 10;
+    return *generation && *generation <= PT_GUEST_KEY_GENERATION_MAX ? 0 : EINVAL;
+}
+
+static int pt_guest_key_lookup(uint32_t key, unsigned *index, uint32_t *generation,
+                               void (**destructor)(void *))
+{
+    if (pt_guest_key_decode(key, index, generation))
+        return 0;
+    pthread_mutex_lock(&pt_guest_key_lock);
+    pt_guest_key_slot *slot = &pt_guest_keys[*index];
+    int valid = slot->allocated && slot->generation == *generation;
+    if (destructor)
+        *destructor = valid ? slot->destructor : NULL;
+    pthread_mutex_unlock(&pt_guest_key_lock);
+    return valid;
+}
+
+static void pt_guest_values_destroy(void *value)
+{
+    pt_guest_values *values = value;
+    if (!values)
+        return;
+    if (pthread_setspecific(pt_guest_guard_key, values)) {
+        free(values);
+        return;
+    }
+    if (pthread_setspecific(pt_guest_values_key, NULL)) {
+        pthread_setspecific(pt_guest_guard_key, NULL);
+        free(values);
+        return;
+    }
+    for (int iteration = 0; iteration < PT_GUEST_DESTRUCTOR_ITERATIONS; ++iteration) {
+        int called = 0;
+        for (unsigned index = 0; index < PT_GUEST_KEY_LIMIT; ++index) {
+            void *item = values->values[index];
+            uint32_t generation = values->generations[index];
+            void (*destructor)(void *) = NULL;
+            if (!item)
+                continue;
+            values->values[index] = NULL;
+            values->generations[index] = 0;
+            uint32_t key = (generation << 10) | index;
+            unsigned key_index;
+            uint32_t key_generation;
+            pt_guest_key_lookup(key, &key_index, &key_generation, &destructor);
+            if (destructor) {
+                called = 1;
+                destructor(item);
+            }
+        }
+        if (!called)
+            break;
+    }
+    free(values);
+}
+
+static int pt_guest_key_create(uint64_t *key, void (*destructor)(void *))
+{
+    if (!key)
+        return EINVAL;
+    pthread_mutex_lock(&pt_guest_key_lock);
+    for (unsigned index = 0; index < PT_GUEST_KEY_LIMIT; ++index) {
+        pt_guest_key_slot *slot = &pt_guest_keys[index];
+        if (slot->allocated)
+            continue;
+        slot->generation = slot->generation % PT_GUEST_KEY_GENERATION_MAX + 1;
+        slot->allocated = 1;
+        slot->destructor = destructor;
+        *key = (slot->generation << 10) | index;
+        pthread_mutex_unlock(&pt_guest_key_lock);
+        return 0;
+    }
+    pthread_mutex_unlock(&pt_guest_key_lock);
+    return EAGAIN;
+}
+
+static int pt_guest_key_delete(uint64_t key)
+{
+    unsigned index;
+    uint32_t generation;
+    if (pt_guest_key_decode(key, &index, &generation))
+        return EINVAL;
+    pthread_mutex_lock(&pt_guest_key_lock);
+    pt_guest_key_slot *slot = &pt_guest_keys[index];
+    if (!slot->allocated || slot->generation != generation) {
+        pthread_mutex_unlock(&pt_guest_key_lock);
+        return EINVAL;
+    }
+    slot->allocated = 0;
+    slot->destructor = NULL;
+    pthread_mutex_unlock(&pt_guest_key_lock);
+    return 0;
+}
+
+static void pt_guest_thread_exit(void)
+{
+    pthread_once(&pt_guest_guard_once, pt_guest_guard_create);
+    if (pt_guest_guard_error)
+        return;
+    pthread_once(&pt_guest_values_once, pt_guest_values_init);
+    if (pt_guest_values_error)
+        return;
+    pt_guest_values *values = pthread_getspecific(pt_guest_guard_key);
+    if (values)
+        pt_guest_values_destroy(values);
+}
+
+static void pt_guest_run_thread_destructors(void)
+{
+    pthread_once(&pt_guest_guard_once, pt_guest_guard_create);
+    if (pt_guest_guard_error)
+        return;
+    pthread_once(&pt_guest_values_once, pt_guest_values_init);
+    if (pt_guest_values_error)
+        return;
+    pt_guest_values *values = pthread_getspecific(pt_guest_guard_key);
+    if (values)
+        pt_guest_values_destroy(values);
+}
+
+static void *pt_guest_getspecific(uint64_t key)
+{
+    unsigned index;
+    uint32_t generation;
+    if (!pt_guest_key_lookup(key, &index, &generation, NULL))
+        return NULL;
+    pt_guest_values *values = pt_guest_values_get(0);
+    return values && values->generations[index] == generation ? values->values[index] : NULL;
+}
+
+static int pt_guest_setspecific(uint64_t key, const void *value)
+{
+    unsigned index;
+    uint32_t generation;
+    if (!pt_guest_key_lookup(key, &index, &generation, NULL))
+        return EINVAL;
+    pt_guest_values *values = pt_guest_values_get(value != NULL);
+    if (!values && value)
+        return ENOMEM;
+    if (values) {
+        values->values[index] = (void *)value;
+        values->generations[index] = value ? generation : 0;
+    }
+    return 0;
+}
 
 static int pt_error(int code)
 {
@@ -205,6 +424,8 @@ static int pt_invoke(void *context)
     pt_exit_ready = 1;
     if (!sigsetjmp(pt_exit_jump, 1)) thread->result = thread->start(thread->argument);
     pt_exit_ready = 0;
+    pt_guest_thread_exit();
+    pt_guest_run_thread_destructors();
     chm_tlv_thread_exit();
     return 0;
 }

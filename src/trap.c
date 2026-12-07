@@ -60,7 +60,7 @@ static void handler(int sig, siginfo_t *info, void *ctx)
     ucontext_t *uc = ctx;
     if (g_probing)
         siglongjmp(g_probe_jump, 1);
-    if (info && darwin_tls_page((uint64_t)(uintptr_t)info->si_addr)) {
+    if (g_armed && info && darwin_tls_page((uint64_t)(uintptr_t)info->si_addr)) {
         if (!darwin_tls_fill((uint64_t)(uintptr_t)info->si_addr))
             return;
     }
