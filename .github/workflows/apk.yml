@@ -200,7 +200,7 @@ jobs:
           "$compiler" -O2 -g -Wall -Wextra -Wno-unused-parameter -std=gnu11 -Ithird_party/yxml -c third_party/yxml/yxml.c -o "$RUNNER_TEMP/yxml-android.o"
           "$compiler" -O2 -g -Wall -Wextra -Werror -std=gnu11 -pthread -Iinclude -Ithird_party/yxml -Icrypto-android/include \
             -o dist/test_formatters_android tests/test_formatters.c src/macho.c src/fixups.c src/session.c \
-            src/objc.c src/objc_arm64.S src/libcshim.c src/dispatch.c src/foundation.c src/frameworks.c \
+            src/objc.c src/objc_arm64.S src/tlv.c src/tlv_arm64.S src/libcshim.c src/dispatch.c src/foundation.c src/frameworks.c \
             src/format.c src/uikit.c src/scene.c src/scene_manifest.c src/trap.c src/loader.c src/swift_bridge.c src/gles_bridge.c \
             "$RUNNER_TEMP/yxml-android.o" crypto-android/lib/libssl.a crypto-android/lib/libcrypto.a -lm -ldl -lz -llog
           cd dist
