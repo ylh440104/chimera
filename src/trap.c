@@ -15,6 +15,10 @@
 #include <android/log.h>
 #endif
 
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
+
 #include "guest_gate.inc"
 
 #define CHM_ALTSTACK 65536
@@ -35,8 +39,7 @@ static _Thread_local int g_installed;
 
 static int darwin_tls_page(uint64_t address)
 {
-    uint64_t base = address & ~(uint64_t)0xffff;
-    return base >= UINT64_C(0x300000000) && base < UINT64_C(0x400000000);
+    return address >= UINT64_C(0x3d400000000) && address < UINT64_C(0x3d500000000);
 }
 
 static int darwin_tls_fill(uint64_t address)
