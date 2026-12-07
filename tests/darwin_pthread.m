@@ -229,6 +229,7 @@ int main(void)
     if (pthread_create(&thread, (const Attr *)0, explicit_exit, (void *)0x10203040)) return 29;
     if (pthread_join(thread, &result) || result != (void *)0x10203040 || pthread_join(thread, &result) != 3) return 32;
     if (key_destroy_count != 1 || failure) return 59;
+
     if (pthread_attr_setdetachstate(&a.value, 2) || pthread_create(&thread, &a.value, detached, (void *)0)) return 33;
     if (pthread_join(thread, &result) != 22 || dispatch_semaphore_wait(finished, deadline())) return 34;
     if (pthread_create(&thread, (const Attr *)0, detached, (void *)0) || pthread_detach(thread) || pthread_detach(thread) != 22) return 35;

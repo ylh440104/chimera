@@ -128,7 +128,7 @@ static int pt_guest_key_decode(uint64_t key, unsigned *index, uint32_t *generati
     return *generation && *generation <= PT_GUEST_KEY_GENERATION_MAX ? 0 : EINVAL;
 }
 
-static int pt_guest_key_lookup(uint32_t key, unsigned *index, uint32_t *generation,
+static int pt_guest_key_lookup(uint64_t key, unsigned *index, uint32_t *generation,
                                void (**destructor)(void *))
 {
     if (pt_guest_key_decode(key, index, generation))
