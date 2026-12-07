@@ -30,3 +30,5 @@ jobs:
           ld64.lld-18 -arch arm64 -platform_version ios 15.0 15.0 -e _main -fixup_chains -undefined dynamic_lookup -o tlv-results/darwin_tlv tlv-results/darwin_tlv.o
           cc -O2 -g -Wall -Wextra -Werror -std=gnu11 -pthread -Iinclude -o tlv-results/test_tlv tests/test_tlv.c src/macho.c src/fixups.c src/tlv.c src/tlv_arm64.S
           ./tlv-results/test_tlv "$PWD/tlv-results/darwin_tlv" | grep -Fx 'tlv ok'
+          cc -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter -std=gnu11 -pthread -Iinclude -Ithird_party/yxml -c src/libcshim.c -o tlv-results/libcshim.o
+          cc -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter -std=gnu11 -pthread -Iinclude -Ithird_party/yxml -c src/session.c -o tlv-results/session.o

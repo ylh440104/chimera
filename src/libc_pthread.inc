@@ -205,6 +205,7 @@ static int pt_invoke(void *context)
     pt_exit_ready = 1;
     if (!sigsetjmp(pt_exit_jump, 1)) thread->result = thread->start(thread->argument);
     pt_exit_ready = 0;
+    chm_tlv_thread_exit();
     return 0;
 }
 
