@@ -203,8 +203,9 @@ static int data_write_options(void *self, const char *sel, void *path, unsigned 
 static void *bundle_path(void *self, const char *sel) { (void)sel; return fo_string_new(bundle_directory(self)); }
 static void *bundle_resource(void *self, const char *sel, void *name, void *extension)
 {
-    (void)self; (void)sel;
-    char path[2048], mapped[2048]; struct stat st;
+    (void)sel;
+    char path[2048], mapped[2048];
+    struct stat st;
     int n = snprintf(path, sizeof(path), "%s/%s%s%s", bundle_directory(self), fo_bytes(name), *fo_bytes(extension) ? "." : "", fo_bytes(extension));
     if (n < 0 || (size_t)n >= sizeof(path) || !chm_foundation_map_path(path, mapped, sizeof(mapped)) || stat(mapped, &st)) return NULL;
     return fo_string_new(mapped);

@@ -6,9 +6,13 @@ static void *bundle_metadata(void *object);
 
 static const char *bundle_directory(void *object)
 {
-    for (resource_bundle *b = resource_bundles; b; b = b->next) if (b->object == object) return b->path;
+    for (resource_bundle *b = resource_bundles; b; b = b->next)
+        if (b->object == object)
+            return b->path;
     return g_bundle_root;
 }
+
+static void *bundle_resource(void *self, const char *sel, void *name, void *extension);
 
 static void *bundle_at_path(void *cls, const char *sel, void *path)
 {
