@@ -358,8 +358,9 @@ static void *resolve_imp(void *self, const char *sel, int report)
         trace_msg("nil-isa", sel, NULL);
         return NULL;
     }
+    int class_message = class_receiver(self);
     while (c && depth < 64) {
-        objc_method *method = method_local(c, sel);
+        objc_method *method = class_message ? meta_method(c, sel) : method_local(c, sel);
         void *imp = method ? method->imp : NULL;
 
         if (imp) {
@@ -419,8 +420,9 @@ int chm_objc_class_responds_to_selector(void *cls, const char *sel)
     chm_objc_class *c = (chm_objc_class *)cls;
     int depth = 0;
     if (!c || !sel) return 0;
+    int class_message = class_receiver(cls);
     while (c && depth < 64) {
-        if (method_local(c, sel)) return 1;
+        if (class_message ? meta_method(c, sel) != NULL : method_local(c, sel) != NULL) return 1;
         c = (chm_objc_class *)c->superclass;
         depth++;
     }
