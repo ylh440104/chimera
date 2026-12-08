@@ -36,9 +36,16 @@ static void *url_new(void *cls, const char *sel, void *string)
     if (!*text) return NULL;
     net_object *n = net_new("NSURL"); if (!n) return NULL;
     if (!strcmp(sel, "fileURLWithPath:")) {
-        size_t size = strlen(text) + 8; n->address = malloc(size);
+        size_t size = strlen(text) + 8;
+        n->address = malloc(size);
         if (n->address) snprintf(n->address, size, "file://%s", text);
-    } else n->address = strdup(text);
+    } else if (strstr(text, "://")) {
+        n->address = strdup(text);
+    } else {
+        size_t size = strlen(text) + 8;
+        n->address = malloc(size);
+        if (n->address) snprintf(n->address, size, "file://%s", text);
+    }
     return n->address ? n->object : NULL;
 }
 static void *url_string(void *self, const char *sel)
