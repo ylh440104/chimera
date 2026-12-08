@@ -184,7 +184,9 @@ static objc_method *instance_method(chm_objc_class *cls, const char *sel)
 
 static objc_method *meta_method(chm_objc_class *cls, const char *sel)
 {
-    return class_receiver(cls) ? instance_method(cls->isa, sel) : NULL;
+    if (!class_receiver(cls)) return NULL;
+    chm_objc_class *isa = cls->isa;
+    return isa && class_receiver(isa) ? instance_method(isa, sel) : NULL;
 }
 
 static signed char add_method(chm_objc_class *cls, const char *sel, void *imp, const char *types)
