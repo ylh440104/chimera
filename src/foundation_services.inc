@@ -11,9 +11,28 @@ static void *bundle_with_url(void *cls, const char *sel, void *url)
     net_object *value = net_find(url);
     if (!value || !value->address)
         return NULL;
-    const char *path = value->address;
-    if (!strncmp(path, "file://", 7))
-        path += 7;
+    char path[2048], mapped[2048];
+    const char *address = value->address;
+    if (!strncmp(address, "file://", 7))
+        address += 7;
+    else if (strstr(address, "://"))
+        return NULL;
+    if (!chm_foundation_map_path(address, mapped, sizeof(mapped)))
+        return NULL;
+    int length = snprintf(path, sizeof(path), "%s", mapped);
+    if (length < 0 || (size_t)length >= sizeof(path))
+        return NULL;
+    struct stat st;
+    while (stat(path, &st) && errno == ENOENT) {
+        char *slash = strrchr(path, '/');
+        if (!slash || slash == path)
+            return NULL;
+        *slash = 0;
+        if (strstr(path, ".framework") && stat(path, &st) == 0 && S_ISDIR(st.st_mode))
+            return bundle_at_path(NULL, "bundleWithPath:", fo_string_new(path));
+    }
+    if (stat(path, &st) || !S_ISDIR(st.st_mode))
+        return NULL;
     return bundle_at_path(NULL, "bundleWithPath:", fo_string_new(path));
 }
 
