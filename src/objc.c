@@ -283,7 +283,7 @@ static void *lookup_registered(chm_session *s, const char *sel, int class_only, 
         if (strcmp(s->methods[i].sel, sel) != 0)
             continue;
         if (class_only) {
-            if (target_class && s->methods[i].owner == target_class)
+            if (target_class && (s->methods[i].owner == target_class || s->methods[i].cls == target_class))
                 return s->methods[i].imp;
         } else if (!s->methods[i].cls) {
             return s->methods[i].imp;
