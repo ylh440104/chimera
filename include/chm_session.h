@@ -49,6 +49,7 @@ typedef struct {
     const char *cls;
     char sel[96];
     void *imp;
+    void *owner;
 } chm_method_reg;
 
 typedef struct chm_session {

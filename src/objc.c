@@ -269,7 +269,9 @@ int chm_objc_session_add_method(chm_session *s, const chm_method_reg *m)
         return -1;
     if (s->method_count >= CHM_MAX_METHOD_REGS)
         return -1;
-    s->methods[s->method_count++] = *m;
+    s->methods[s->method_count] = *m;
+    s->methods[s->method_count].owner = m->owner ? m->owner : NULL;
+    s->method_count++;
     return 0;
 }
 
@@ -281,7 +283,7 @@ static void *lookup_registered(chm_session *s, const char *sel, int class_only, 
         if (strcmp(s->methods[i].sel, sel) != 0)
             continue;
         if (class_only) {
-            if (target_class && s->methods[i].cls == target_class)
+            if (target_class && s->methods[i].owner == target_class)
                 return s->methods[i].imp;
         } else if (!s->methods[i].cls) {
             return s->methods[i].imp;

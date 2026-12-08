@@ -2686,11 +2686,13 @@ void chm_foundation_init(chm_session *s)
         else if (!strcmp(g_methods[k].sel, "defaultManager")) class_name = "NSFileManager";
         if (class_name) {
             m.cls = chm_foundation_lookup_metaclass(class_name);
+            m.owner = chm_foundation_lookup_class(class_name);
         } else if (!strcmp(g_methods[k].sel, "pathForResource:ofType:") ||
                    !strcmp(g_methods[k].sel, "pathForResource:ofType:inDirectory:") ||
                    !strcmp(g_methods[k].sel, "URLForResource:withExtension:") ||
                    !strcmp(g_methods[k].sel, "URLForResource:withExtension:subdirectory:")) {
-            m.cls = chm_foundation_lookup_class("NSBundle");
+            m.cls = NULL;
+            m.owner = chm_foundation_lookup_class("NSBundle");
         }
         snprintf(m.sel, sizeof(m.sel), "%s", g_methods[k].sel);
         if (!g_methods[k].imp)
