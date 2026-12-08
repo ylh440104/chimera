@@ -2684,12 +2684,18 @@ void chm_foundation_init(chm_session *s)
             !strcmp(g_methods[k].sel, "mainBundle")) class_name = "NSBundle";
         else if (!strcmp(g_methods[k].sel, "processInfo")) class_name = "NSProcessInfo";
         else if (!strcmp(g_methods[k].sel, "defaultManager")) class_name = "NSFileManager";
-        if (class_name) m.cls = chm_foundation_lookup_metaclass(class_name);
-        else if (!strcmp(g_methods[k].sel, "URLForResource:withExtension:") ||
-                 !strcmp(g_methods[k].sel, "URLForResource:withExtension:subdirectory:") ||
-                 !strcmp(g_methods[k].sel, "pathForResource:ofType:") ||
-                 !strcmp(g_methods[k].sel, "pathForResource:ofType:inDirectory:"))
-            m.cls = chm_foundation_lookup_class("NSBundle");
+        else if (!strcmp(g_methods[k].sel, "pathForResource:ofType:") ||
+                 !strcmp(g_methods[k].sel, "pathForResource:ofType:inDirectory:") ||
+                 !strcmp(g_methods[k].sel, "URLForResource:withExtension:") ||
+                 !strcmp(g_methods[k].sel, "URLForResource:withExtension:subdirectory:")) class_name = "NSBundle";
+        if (class_name && !strcmp(class_name, "NSBundle") &&
+            (!strcmp(g_methods[k].sel, "pathForResource:ofType:") ||
+             !strcmp(g_methods[k].sel, "pathForResource:ofType:inDirectory:") ||
+             !strcmp(g_methods[k].sel, "URLForResource:withExtension:") ||
+             !strcmp(g_methods[k].sel, "URLForResource:withExtension:subdirectory:")))
+            m.cls = chm_foundation_lookup_class(class_name);
+        else if (class_name)
+            m.cls = chm_foundation_lookup_metaclass(class_name);
         snprintf(m.sel, sizeof(m.sel), "%s", g_methods[k].sel);
         if (!g_methods[k].imp)
             continue;
