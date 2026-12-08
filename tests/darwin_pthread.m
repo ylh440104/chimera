@@ -233,6 +233,8 @@ int main(void)
     if (pthread_key_create(&key_destructor, key_destroy) || pthread_key_create(&key_reuse, key_reuse_destroy)) return 55;
     if (pthread_setspecific(key_main, (void *)0x2468) || pthread_setspecific(key_counter, (void *)0x1111) ||
         pthread_setspecific(key_destructor, (void *)0x4321) || pthread_setspecific(key_reuse, (void *)0)) return 55;
+    if (pthread_setspecific(key_destructor, NULL) || pthread_getspecific(key_destructor) != NULL) return 66;
+    if (pthread_setspecific(key_destructor, (void *)0x4321)) return 67;
     Thread thread;
     void *result;
     if (pthread_create(&thread, (const Attr *)0, explicit_exit, (void *)0x10203040)) return 29;
