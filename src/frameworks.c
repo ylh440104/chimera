@@ -566,13 +566,37 @@ static int chm_lower(int character) { return tolower(character); }
 #include "platform_bridge.inc"
 static int chm_upper(int character) { return toupper(character); }
 
+static int chm_atomic_pointer_ok(const void *pointer)
+{
+    uintptr_t address = (uintptr_t)pointer;
+
+    /* Guest objects live in mapped images, the sandbox heap or the stack. */
+    return address >= 0x1000;
+}
+
 static int32_t chm_atomic_add32(int32_t *value, int32_t amount)
 {
+    if (!chm_atomic_pointer_ok(value)) {
+        chm_session *session = chm_foundation_session();
+        if (session)
+            chm_session_log(session, "atomic32 on invalid pointer 0x%llx from lr 0x%llx",
+                            (unsigned long long)(uintptr_t)value,
+                            (unsigned long long)(uintptr_t)__builtin_return_address(0));
+        return 0;
+    }
     return __atomic_fetch_add(value, amount, __ATOMIC_SEQ_CST);
 }
 
 static int64_t chm_atomic_add64(int64_t *value, int64_t amount)
 {
+    if (!chm_atomic_pointer_ok(value)) {
+        chm_session *session = chm_foundation_session();
+        if (session)
+            chm_session_log(session, "atomic64 on invalid pointer 0x%llx amount 0x%llx from lr 0x%llx",
+                            (unsigned long long)(uintptr_t)value, (unsigned long long)amount,
+                            (unsigned long long)(uintptr_t)__builtin_return_address(0));
+        return 0;
+    }
     return __atomic_fetch_add(value, amount, __ATOMIC_SEQ_CST);
 }
 
