@@ -7,6 +7,7 @@
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <ucontext.h>
@@ -39,6 +40,9 @@ static _Thread_local int g_code;
 static _Thread_local uint64_t g_regs[31];
 static _Thread_local int g_installed;
 
+static int emulate_guest_tls(ucontext_t *uc, uint32_t word, uint64_t far);
+static int probe_read32(uint64_t addr, uint32_t *out);
+
 static int darwin_tls_page(uint64_t address)
 {
     return address >= UINT64_C(0x3d400000000) && address < UINT64_C(0x3d500000000);
@@ -64,6 +68,12 @@ static void handler(int sig, siginfo_t *info, void *ctx)
         siglongjmp(g_probe_jump, 1);
     if (g_armed && info && darwin_tls_page((uint64_t)(uintptr_t)info->si_addr)) {
         if (!darwin_tls_fill((uint64_t)(uintptr_t)info->si_addr))
+            return;
+    }
+    if (g_armed && uc) {
+        uint32_t word = 0;
+        if (probe_read32((uint64_t)uc->uc_mcontext.pc, &word) &&
+            emulate_guest_tls(uc, word, info ? (uint64_t)(uintptr_t)info->si_addr : 0))
             return;
     }
     if (!g_armed) {
@@ -150,6 +160,63 @@ static int run_body(void *p)
 {
     run_args *a = p;
     return chm_run(a->img, a->argc, a->argv);
+}
+
+
+#define CHM_GUEST_TLS_BLOCK (1024u * 1024u)
+
+static _Thread_local uint8_t *g_tls_block;
+
+static uint8_t *guest_tls_block(void)
+{
+    if (!g_tls_block)
+        g_tls_block = calloc(1, CHM_GUEST_TLS_BLOCK);
+    return g_tls_block;
+}
+
+/*
+ * Darwin code compiled for the local-exec TLS model reads TPIDRRO_EL0 and
+ * indexes it directly. Linux owns that register, so the guest can only observe
+ * zero. Emulate the resulting access against a per-thread block instead of
+ * failing the whole session: the frame layout and zero-initialised contents
+ * match Darwin's thread-local storage closely enough for Unity's accessors.
+ */
+static int emulate_guest_tls(ucontext_t *uc, uint32_t word, uint64_t far)
+{
+    unsigned long long *regs;
+    unsigned size, opc, rt, rn, rm, option, scaled;
+    uint64_t index, offset;
+    uint8_t *block;
+
+    if (!uc || (word & 0x3B000C00u) != 0x38000800u)
+        return 0;
+    size = word >> 30;
+    opc = (word >> 22) & 3u;
+    rm = (word >> 16) & 31u;
+    option = (word >> 13) & 7u;
+    scaled = (word >> 12) & 1u;
+    rn = (word >> 5) & 31u;
+    rt = word & 31u;
+    if (opc > 1 || rn != 0 || rm == 31 || !scaled || option != 3)
+        return 0;
+    regs = (unsigned long long *)uc->uc_mcontext.regs;
+    index = regs[rm];
+    offset = index << size;
+    if (!index || offset != far || offset + (1u << size) > CHM_GUEST_TLS_BLOCK)
+        return 0;
+    block = guest_tls_block();
+    if (!block)
+        return 0;
+    if (opc == 1) {
+        uint64_t value = 0;
+        memcpy(&value, block + offset, 1u << size);
+        regs[rt] = value;
+    } else {
+        uint64_t value = regs[rt];
+        memcpy(block + offset, &value, 1u << size);
+    }
+    uc->uc_mcontext.pc += 4;
+    return 1;
 }
 
 static int probe_read32(uint64_t addr, uint32_t *out)
