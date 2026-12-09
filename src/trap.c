@@ -197,9 +197,11 @@ static int emulate_guest_tls(ucontext_t *uc, uint32_t word, uint64_t far)
     scaled = (word >> 12) & 1u;
     rn = (word >> 5) & 31u;
     rt = word & 31u;
-    if (opc > 1 || rn != 0 || rm == 31 || !scaled || option != 3)
+    if (opc > 1 || rn == 31 || rm == 31 || !scaled || option != 3)
         return 0;
     regs = (unsigned long long *)uc->uc_mcontext.regs;
+    if (regs[rn])
+        return 0;
     index = regs[rm];
     offset = index << size;
     if (!index || offset != far || offset + (1u << size) > CHM_GUEST_TLS_BLOCK)
