@@ -37,8 +37,24 @@ static _Thread_local uint64_t g_sp;
 static _Thread_local uint64_t g_far;
 static _Thread_local int g_signal;
 static _Thread_local int g_code;
+static _Thread_local chm_session *g_guest_session;
 static _Thread_local uint64_t g_regs[31];
 static _Thread_local int g_installed;
+
+static int guest_pc_mapped(chm_session *s, uint64_t pc)
+{
+    int i;
+
+    if (!s || !pc)
+        return 0;
+    for (i = 0; i < s->image_count; i++) {
+        uint64_t lo = s->images[i].vm_min + s->images[i].slide;
+        uint64_t hi = s->images[i].vm_max + s->images[i].slide;
+        if (pc >= lo && pc < hi)
+            return 1;
+    }
+    return 0;
+}
 
 static int emulate_guest_tls(ucontext_t *uc, uint32_t word, uint64_t far);
 static int probe_read32(uint64_t addr, uint32_t *out);
@@ -70,7 +86,7 @@ static void handler(int sig, siginfo_t *info, void *ctx)
         if (!darwin_tls_fill((uint64_t)(uintptr_t)info->si_addr))
             return;
     }
-    if (g_armed && uc) {
+    if (g_armed && uc && guest_pc_mapped(g_guest_session, (uint64_t)uc->uc_mcontext.pc)) {
         uint32_t word = 0;
         if (probe_read32((uint64_t)uc->uc_mcontext.pc, &word) &&
             emulate_guest_tls(uc, word, info ? (uint64_t)(uintptr_t)info->si_addr : 0))
@@ -381,6 +397,7 @@ int chm_session_callback(chm_session *s, int (*body)(void *), void *context)
 {
     if (!s || !body) return -1;
     chm_trap_install();
+    g_guest_session = s;
     if (g_armed) return body(context);
     unsigned depth = guest_depth;
     chm_guest_lock();
