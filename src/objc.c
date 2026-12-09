@@ -385,6 +385,20 @@ static void *resolve_imp(void *self, const char *sel, int report)
     if (!fallback && class_receiver(self)) {
         void *lookup_class_object = NULL;
         const char *lookup_class = origin;
+        if (s->methods) {
+            for (int i = 0; i < s->method_count; ++i) {
+                chm_method_reg *m = &s->methods[i];
+                if (strcmp(m->sel, sel) != 0 || !m->cls)
+                    continue;
+                for (int j = 0; g_active_session && j < g_active_session->class_count; ++j) {
+                    if (g_active_session->classes[j].meta == self && !strcmp(g_active_session->classes[j].name, class_name_of((chm_objc_class *)m->cls))) {
+                        fallback = m->imp;
+                        break;
+                    }
+                }
+                if (fallback) break;
+            }
+        }
         for (int i = 0; g_active_session && i < g_active_session->class_count; ++i) {
             if (g_active_session->classes[i].meta == self) {
                 lookup_class = g_active_session->classes[i].name;
