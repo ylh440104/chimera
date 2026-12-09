@@ -570,8 +570,9 @@ static int chm_atomic_pointer_ok(const void *pointer)
 {
     uintptr_t address = (uintptr_t)pointer;
 
-    /* Guest objects live in mapped images, the sandbox heap or the stack. */
-    return address >= 0x1000;
+    /* Guest objects live in mapped images, the sandbox heap or the stack; every
+       one of those is above the 4 GiB mark on both 64-bit guests. */
+    return address >= UINT64_C(0x100000000);
 }
 
 static int32_t chm_atomic_add32(int32_t *value, int32_t amount)
