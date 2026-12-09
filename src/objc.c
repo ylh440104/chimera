@@ -396,7 +396,8 @@ static void *resolve_imp(void *self, const char *sel, int report)
             lookup_class = class_name((chm_objc_class *)((chm_objc_class *)self)->isa);
         if (!lookup_class_object)
             lookup_class_object = chm_foundation_lookup_class(lookup_class);
-        fallback = lookup_registered(g_active_session, sel, 1, lookup_class_object);
+        if (!fallback)
+            fallback = lookup_registered(g_active_session, sel, 1, lookup_class_object);
         if (!fallback)
             fallback = chm_foundation_lookup_method(lookup_class, sel);
     }

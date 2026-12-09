@@ -84,11 +84,13 @@ static int bundle_load(void *self, const char *sel)
     if (bundle_is_loaded(self, NULL)) return 1;
     path = bundle_executable(self);
     if (!path || !session) return 0;
+    chm_session_log(session, "bundle: loading %s", path);
     if (chm_session_load_image(session, path) < 0) {
         chm_session_log(session, "bundle: load %s failed", path);
         return 0;
     }
     if (bundle_loaded_count < 32) bundle_loaded[bundle_loaded_count++] = strdup(path);
+    chm_session_log(session, "bundle: loaded %s", path);
     return 1;
 }
 static void *bundle_principal_class(void *self, const char *sel)

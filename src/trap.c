@@ -35,6 +35,8 @@ static _Thread_local uint64_t g_lr;
 static _Thread_local uint64_t g_sp;
 static _Thread_local uint64_t g_far;
 static _Thread_local int g_signal;
+static _Thread_local int g_code;
+static _Thread_local uint64_t g_regs[31];
 static _Thread_local int g_installed;
 
 static int darwin_tls_page(uint64_t address)
@@ -107,8 +109,9 @@ static void handler(int sig, siginfo_t *info, void *ctx)
         g_sp = (uint64_t)uc->uc_mcontext.sp;
         g_fp = (uint64_t)uc->uc_mcontext.regs[29];
         for (i = 0; i < 31; i++)
-            (void)i;
+            g_regs[i] = (uint64_t)uc->uc_mcontext.regs[i];
     }
+    g_code = info ? info->si_code : 0;
     g_armed = 0;
     siglongjmp(g_jump, 1);
 }
@@ -147,6 +150,46 @@ static int run_body(void *p)
 {
     run_args *a = p;
     return chm_run(a->img, a->argc, a->argv);
+}
+
+static int probe_read32(uint64_t addr, uint32_t *out)
+{
+    volatile int ok = 0;
+
+    if (!addr || (addr & 3))
+        return 0;
+    g_probing = 1;
+    if (sigsetjmp(g_probe_jump, 1) == 0) {
+        *out = *(volatile uint32_t *)(uintptr_t)addr;
+        ok = 1;
+    }
+    g_probing = 0;
+    return (int)ok;
+}
+
+static void dump_registers(chm_session *s)
+{
+    int i;
+
+    if (!s)
+        return;
+    chm_session_log(s, "si_code %d pc 0x%llx lr 0x%llx sp 0x%llx fp 0x%llx far 0x%llx",
+                    g_code, (unsigned long long)g_pc, (unsigned long long)g_lr,
+                    (unsigned long long)g_sp, (unsigned long long)g_fp,
+                    (unsigned long long)g_far);
+    for (i = 0; i < 31; i++) {
+        uint32_t word = 0;
+        uint64_t addr = g_pc + (uint64_t)((int64_t)i * 4 - 16);
+        if (!probe_read32(addr, &word))
+            break;
+        chm_session_log(s, "  insn%s 0x%llx %08x", addr == g_pc ? "*" : " ",
+                        (unsigned long long)addr, word);
+    }
+    for (i = 0; i < 31; i++) {
+        if (!g_regs[i])
+            continue;
+        chm_session_log(s, "  x%d 0x%llx", i, (unsigned long long)g_regs[i]);
+    }
 }
 
 static int probe_read(uint64_t addr, uint64_t *out)
@@ -311,10 +354,21 @@ int chm_session_callback(chm_session *s, int (*body)(void *), void *context)
     snprintf(s->fault, sizeof(s->fault), "%s", g_fault);
     chm_session_log(s, "%s", g_fault);
     describe_pc(s, g_pc);
+    dump_registers(s);
     dump_stack(s, g_sp);
     chm_objc_dump_trace(s);
     guest_restore_depth(depth);
     return -2;
+}
+
+uint64_t chm_trap_reg(int index)
+{
+    return index >= 0 && index < 31 ? g_regs[index] : 0;
+}
+
+int chm_trap_code(void)
+{
+    return g_code;
 }
 
 uint64_t chm_trap_pc(void)
