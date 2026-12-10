@@ -141,6 +141,37 @@ static void reset_state(chm_bind_state *s, int mode)
     }
 }
 
+#include <android/log.h>
+#include <stdio.h>
+#include <unistd.h>
+
+static int chm_host_exec(uint64_t addr)
+{
+    FILE *f = fopen("/proc/self/maps", "re");
+    if (!f)
+        return 1;
+    char line[512];
+    int exec = 0;
+    while (fgets(line, sizeof line, f)) {
+        unsigned long lo = 0, hi = 0;
+        char perms[8] = {0};
+        if (sscanf(line, "%lx-%lx %7s", &lo, &hi, perms) != 3)
+            continue;
+        if (addr >= lo && addr < hi) {
+            exec = perms[2] == 'x';
+            break;
+        }
+    }
+    fclose(f);
+    return exec;
+}
+
+static int chm_bind_watch(uint64_t value)
+{
+    /* Only sniff host mappings; guest images live far below. */
+    return value >= 0x7000000000ULL && value < 0x8000000000ULL;
+}
+
 static int bind_one(chm_image *img, chm_bind_state *s, int mode)
 {
     if (!s->have_segment || !s->have_ordinal || !s->symbol || s->type != 1)
@@ -168,6 +199,12 @@ static int bind_one(chm_image *img, chm_bind_state *s, int mode)
     if (found) {
         if (add_signed(img, value, s->addend, &value))
             return -1;
+        if (chm_bind_watch(value) && !chm_host_exec(value)) {
+            __android_log_print(ANDROID_LOG_ERROR, "chimera-bind",
+                                "%s -> 0x%llx (non-exec) slot seg=%u off=0x%llx",
+                                s->symbol, (unsigned long long)value,
+                                (unsigned)s->segment, (unsigned long long)s->offset);
+        }
         memcpy(dst, &value, 8);
     } else if (mode == 2) {
         memcpy(&value, dst, 8);
