@@ -78,6 +78,12 @@ static int constant_symbol_candidate(const char *name)
         "AV", "CT", "AS", "GC", "MK", "CL", "PH", "SF", "HK", "NE", "CN", "MP", "SC", "SK", "WK", "CM", "CV", "MT", "AU", "CA",
         "NS", "CF", "kCF", "UI", "CI", "GL", "EA", "CB", "AC", "AB", "MC", "NW", "PK", "QL", "SL"
     };
+    /* Apple constants are capitalised after the leading underscore
+       (_NSFoo, _kCFFoo, _AVFoo).  Functions such as _class_getName,
+       _ivar_getName or _objc_allocateClassPair must never be turned into
+       pseudo string constants: guests call them as code. */
+    if (name[0] >= 'a' && name[0] <= 'z')
+        return 0;
     if (name[0] == 'k' && (name[1] == '_' || (name[1] >= 'A' && name[1] <= 'Z'))) return 1;
     for (size_t i = 0; i < sizeof(prefixes) / sizeof(*prefixes); i++) {
         size_t length = strlen(prefixes[i]);
