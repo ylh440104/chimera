@@ -113,11 +113,18 @@ static void *memmove_chk_impl(void *d, const void *s, size_t n, size_t cap)
     return __builtin_memmove(d, s, n);
 }
 
+static int chm_small_pointer(const void *pointer);
+static void chm_log_bad_pointer(const char *what, const void *destination, uintptr_t extra, const void *source);
+
 static void *memset_chk_impl(void *p, int v, size_t n, size_t cap)
 {
     (void)cap;
     if (!p || !n)
         return p;
+    if (chm_small_pointer(p)) {
+        chm_log_bad_pointer("memset_chk", p, n, NULL);
+        return p;
+    }
     return __builtin_memset(p, v, n);
 }
 
@@ -126,6 +133,10 @@ static char *strcpy_chk_impl(char *d, const char *s, size_t cap)
     (void)cap;
     if (!d)
         return d;
+    if (chm_small_pointer(d)) {
+        chm_log_bad_pointer("strcpy_chk", d, 0, s);
+        return d;
+    }
     if (!s) {
         d[0] = 0;
         return d;
