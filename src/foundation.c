@@ -142,6 +142,7 @@ static const struct {
     { "NSObject", NULL, 16 },
     { "NSString", "NSObject", 32 },
     { "NSMutableString", "NSString", 32 },
+    { "ASIdentifierManager", "NSObject", 32 },
     { "NSConstantString", "NSString", 32 },
     { "NSArray", "NSObject", 32 },
     { "NSMutableArray", "NSArray", 32 },
@@ -2486,6 +2487,76 @@ static void *f_attrs_fs(void *self, const char *sel, void *path, void **error)
     return dict;
 }
 
+
+static void *s_replace_occurrences(void *self, const char *sel, void *needle, void *with)
+{
+    const char *text = fo_is_string(self) ? fo_bytes(self) : NULL;
+    const char *find = fo_is_string(needle) ? fo_bytes(needle) : NULL;
+    const char *repl = fo_is_string(with) ? fo_bytes(with) : "";
+    size_t flen, rlen, tlen, cap, used = 0;
+    char *out;
+    (void)sel;
+    if (!text) return NULL;
+    if (!find || !find[0]) return fo_string_new(text);
+    flen = strlen(find);
+    rlen = strlen(repl);
+    tlen = strlen(text);
+    cap = tlen + 1;
+    out = malloc(cap);
+    if (!out) return NULL;
+    for (size_t i = 0; i < tlen;) {
+        if (!strncmp(text + i, find, flen)) {
+            size_t need = used + rlen + 1;
+            if (need > cap) {
+                char *grown;
+                while (cap < need) cap *= 2;
+                grown = realloc(out, cap);
+                if (!grown) { free(out); return NULL; }
+                out = grown;
+            }
+            memcpy(out + used, repl, rlen);
+            used += rlen;
+            i += flen;
+        } else {
+            if (used + 2 > cap) {
+                char *grown;
+                cap *= 2;
+                grown = realloc(out, cap);
+                if (!grown) { free(out); return NULL; }
+                out = grown;
+            }
+            out[used++] = text[i++];
+        }
+    }
+    out[used] = 0;
+    {
+        void *result = fo_string_new(out);
+        free(out);
+        return result;
+    }
+}
+
+static void *as_shared_manager(void *cls, const char *sel)
+{
+    (void)cls;
+    (void)sel;
+    return singleton("__as_manager", "ASIdentifierManager");
+}
+
+static void *as_advertising_identifier(void *self, const char *sel)
+{
+    (void)self;
+    (void)sel;
+    return chm_objc_send0(chm_foundation_lookup_class("NSUUID"), "UUID");
+}
+
+static signed char as_tracking_enabled(void *self, const char *sel)
+{
+    (void)self;
+    (void)sel;
+    return 0;
+}
+
 static const struct {
     const char *sel;
     void *imp;
@@ -2524,6 +2595,10 @@ static const struct {
     { "path", (void *)url_string },
     { "lastPathComponent", (void *)s_last_component },
     { "pathExtension", (void *)s_extension },
+    { "stringByReplacingOccurrencesOfString:withString:", (void *)s_replace_occurrences },
+    { "sharedManager", (void *)as_shared_manager },
+    { "advertisingIdentifier", (void *)as_advertising_identifier },
+    { "isAdvertisingTrackingEnabled", (void *)as_tracking_enabled },
     { "stringByDeletingLastPathComponent", (void *)s_delete_last },
     { "stringByDeletingPathExtension", (void *)s_delete_extension },
     { "stringByAppendingPathComponent:", (void *)s_append_component },
