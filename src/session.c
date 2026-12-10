@@ -281,6 +281,9 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
     p = chm_runtime_lookup(name);
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
+        if ((*out >> 32) == 0x7au)
+            chm_session_log(s, "sym %s -> host 0x%llx (runtime:%s)", name,
+                            (unsigned long long)*out, chm_runtime_kind(name) ? chm_runtime_kind(name) : "?");
         return 1;
     }
     p = chm_frameworks_lookup(name);
