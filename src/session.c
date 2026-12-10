@@ -269,15 +269,15 @@ static int chm_session_runtime_name(const char *name)
     return 0;
 }
 
-static void *chm_session_host_imp(chm_session *s, const char *name, void *p)
+static void *chm_session_host_imp(chm_session *s, const char *name, void *p, const char *stage)
 {
     uint64_t a = (uint64_t)(uintptr_t)p;
     if (!p || a < 0x7000000000ULL || !chm_session_runtime_name(name))
         return p;
     if (chm_session_exec_addr(a))
         return p;
-    chm_session_log(s, "non-exec symbol %s -> 0x%llx (treated missing)", name,
-                    (unsigned long long)a);
+    chm_session_log(s, "non-exec symbol %s -> 0x%llx (stage %s)", name,
+                    (unsigned long long)a, stage);
     return NULL;
 }
 
@@ -314,7 +314,7 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
             return 1;
         }
     }
-    p = chm_session_host_imp(s, name, chm_objc_session_lookup(s, name));
+    p = chm_session_host_imp(s, name, chm_objc_session_lookup(s, name), "objc");
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
         return 1;
@@ -324,7 +324,7 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
         *out = (uint64_t)(uintptr_t)p;
         return 1;
     }
-    p = chm_session_host_imp(s, name, chm_runtime_lookup(name));
+    p = chm_session_host_imp(s, name, chm_runtime_lookup(name), "runtime");
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
         if ((*out >> 32) == 0x7au)
@@ -332,17 +332,17 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
                             (unsigned long long)*out, chm_runtime_kind(name) ? chm_runtime_kind(name) : "?");
         return 1;
     }
-    p = chm_session_host_imp(s, name, chm_frameworks_lookup(name));
+    p = chm_session_host_imp(s, name, chm_frameworks_lookup(name), "frameworks");
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
         return 1;
     }
-    p = chm_session_host_imp(s, name, chm_swift_lookup(name));
+    p = chm_session_host_imp(s, name, chm_swift_lookup(name), "swift");
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
         return 1;
     }
-    p = chm_session_host_imp(s, name, chm_gles_lookup(name));
+    p = chm_session_host_imp(s, name, chm_gles_lookup(name), "gles");
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
         return 1;
