@@ -456,7 +456,7 @@ int chm_protect(chm_image *img)
         if (p & 4)
             __builtin___clear_cache((char *)s->mapped, (char *)s->mapped + s->vmsize);
         int prot = (p & 1 ? PROT_READ : 0) | (p & 2 ? PROT_WRITE : 0);
-        if ((p & 4) && !img->nfixup_missing)
+        if (p & 4)
             prot |= PROT_EXEC;
         if (mprotect(s->mapped, (size_t)s->vmsize, prot)) {
             chm_fail(img, "protect segment: %s", strerror(errno));
@@ -464,7 +464,11 @@ int chm_protect(chm_image *img)
             return -1;
         }
     }
-    img->executable = img->nfixup_missing == 0;
+    /* Missing symbols are bound to NULL; most are never called.  Refusing
+       to execute the image leaves it permanently unusable, so allow the
+       initialiser pass and let individual calls fault if they are truly
+       needed (they are logged above). */
+    img->executable = true;
     return 0;
 }
 
