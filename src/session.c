@@ -256,10 +256,23 @@ static int chm_session_exec_addr(uint64_t addr)
     return exec;
 }
 
+static int chm_session_runtime_name(const char *name)
+{
+    static const char *const prefixes[] = {
+        "_ivar_", "_method_", "_property_", "_sel_",
+        "_class_", "_object_", "_objc_", "_protocol_", NULL
+    };
+    int i;
+    for (i = 0; prefixes[i]; i++)
+        if (strncmp(name, prefixes[i], strlen(prefixes[i])) == 0)
+            return 1;
+    return 0;
+}
+
 static void *chm_session_host_imp(chm_session *s, const char *name, void *p)
 {
     uint64_t a = (uint64_t)(uintptr_t)p;
-    if (!p || a < 0x7000000000ULL)
+    if (!p || a < 0x7000000000ULL || !chm_session_runtime_name(name))
         return p;
     if (chm_session_exec_addr(a))
         return p;
