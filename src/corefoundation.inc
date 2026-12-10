@@ -312,9 +312,48 @@ static void *cf_bundle_identifier(void *identifier) { return bundle_by_identifie
 #include "corefoundation_security.inc"
 #include "corefoundation_reachability.inc"
 
+
+static uint8_t *cf_uuid_create(void *allocator)
+{
+    uint8_t *uuid = malloc(16);
+    (void)allocator;
+    if (uuid) {
+        for (int i = 0; i < 16; i++)
+            uuid[i] = (uint8_t)(arc4random() >> (i & 7));
+        uuid[6] = (uint8_t)((uuid[6] & 0x0f) | 0x40);
+        uuid[8] = (uint8_t)((uuid[8] & 0x3f) | 0x80);
+    }
+    return uuid;
+}
+
+static uint8_t *cf_uuid_from_bytes(void *allocator, const uint8_t *bytes)
+{
+    uint8_t *uuid;
+    (void)allocator;
+    if (!bytes) return NULL;
+    uuid = malloc(16);
+    if (uuid) memcpy(uuid, bytes, 16);
+    return uuid;
+}
+
+static void *cf_uuid_create_string(void *allocator, const uint8_t *uuid)
+{
+    char text[40];
+    (void)allocator;
+    if (!uuid) return NULL;
+    snprintf(text, sizeof text,
+             "%02X%02X%02X%02X-%02X%02X-%02X%02X-%02X%02X-%02X%02X%02X%02X%02X%02X",
+             uuid[0], uuid[1], uuid[2], uuid[3], uuid[4], uuid[5], uuid[6], uuid[7],
+             uuid[8], uuid[9], uuid[10], uuid[11], uuid[12], uuid[13], uuid[14], uuid[15]);
+    return fo_string_new(text);
+}
+
 void *chm_foundation_cf_lookup(const char *symbol)
 {
     static const struct { const char *name; void *function; } entries[] = {
+        {"_CFUUIDCreate", cf_uuid_create},
+        {"_CFUUIDCreateFromUUIDBytes", cf_uuid_from_bytes},
+        {"_CFUUIDCreateString", cf_uuid_create_string},
         {"_SecCertificateCreateWithData", sec_certificate_create},
         {"_CFHostGetAddressing", cf_host_addressing},
         {"_CFNetworkCopySystemProxySettings", cf_proxy_settings},

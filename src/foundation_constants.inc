@@ -83,6 +83,19 @@ static int constant_symbol_candidate(const char *name)
        _ivar_getName or _objc_allocateClassPair must never be turned into
        pseudo string constants: guests call them as code. */
     if (name[0] == 'k' && (name[1] == '_' || (name[1] >= 'A' && name[1] <= 'Z'))) return 1;
+    {
+        static const char *const verbs[] = {
+            "Create", "Copy", "Get", "Set", "Make", "Release", "Retain", "Open",
+            "Close", "Read", "Write", "Add", "Remove", "Equal", "Hash", "Compare",
+            "Append", "Insert", "Replace", "Invalidate", "Schedule", "Cancel",
+            "Perform", "Start", "Stop", "Run", "Call", "Load", "Save", "Send",
+            NULL
+        };
+        int vi;
+        for (vi = 0; verbs[vi]; vi++)
+            if (strstr(name, verbs[vi]))
+                return 0;
+    }
     if (name[0] >= 'a' && name[0] <= 'z')
         return 0;
     for (size_t i = 0; i < sizeof(prefixes) / sizeof(*prefixes); i++) {
