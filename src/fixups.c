@@ -141,7 +141,12 @@ static void reset_state(chm_bind_state *s, int mode)
     }
 }
 
+#ifdef __ANDROID__
 #include <android/log.h>
+#define CHM_BIND_LOG(...) __android_log_print(ANDROID_LOG_ERROR, "chimera-bind", __VA_ARGS__)
+#else
+#define CHM_BIND_LOG(...) do { fprintf(stderr, __VA_ARGS__); fputc(10, stderr); } while (0)
+#endif
 #include <stdio.h>
 #include <unistd.h>
 
@@ -200,8 +205,7 @@ static int bind_one(chm_image *img, chm_bind_state *s, int mode)
         if (add_signed(img, value, s->addend, &value))
             return -1;
         if (chm_bind_watch(value) && !chm_host_exec(value)) {
-            __android_log_print(ANDROID_LOG_ERROR, "chimera-bind",
-                                "%s -> 0x%llx (non-exec) slot seg=%u off=0x%llx",
+            CHM_BIND_LOG("%s -> 0x%llx (non-exec) slot seg=%u off=0x%llx",
                                 s->symbol, (unsigned long long)value,
                                 (unsigned)s->segment, (unsigned long long)s->offset);
         }
