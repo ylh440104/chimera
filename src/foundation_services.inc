@@ -300,6 +300,17 @@ static uint64_t process_memory(void *self, const char *sel)
     long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGESIZE);
     return pages > 0 && size > 0 ? (uint64_t)pages * (uint64_t)size : 0;
 }
+static void *uuid_new(void *cls, const char *sel);
+
+static void *device_identifier_for_vendor(void *self, const char *sel)
+{
+    (void)self;
+    (void)sel;
+    /* Unity keys its per-vendor data directory on this value; a stable
+       NSUUID keeps that path the same across launches. */
+    return uuid_new(NULL, "UUID");
+}
+
 static void *device_current(void) { return singleton("__device", "UIDevice"); }
 static void *device_model(void *self, const char *sel) { (void)self; (void)sel; return fo_string_new("Chimera Android"); }
 static void *main_run_loop(void) { return singleton("__main_run_loop", "NSRunLoop"); }
