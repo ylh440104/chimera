@@ -314,6 +314,9 @@ static void *readable_class_pointer(void *object)
     if (!isa || ((uintptr_t)isa & 7u)) return NULL;
     if (!chm_page_readable(isa)) return NULL;
     {
+        void *superclass = ((chm_objc_class *)isa)->superclass;
+        if (superclass && (((uintptr_t)superclass & 7u) || !chm_page_readable(superclass)))
+            return NULL;
         uint64_t bits = ((chm_objc_class *)isa)->bits;
         if (bits) {
             void *ro = (void *)(uintptr_t)(bits & 0x00007ffffffffff8ull);
@@ -370,6 +373,11 @@ static void *resolve_imp(void *self, const char *sel, int report)
         return NULL;
     }
     while (c && depth < 64) {
+        if (((uintptr_t)c & 7u) || !chm_page_readable(c)) {
+            if (report && g_active_session)
+                chm_session_log(g_active_session, "broken superclass for %s at %p", sel, (void *)c);
+            break;
+        }
         objc_method *method = method_local(c, sel);
         void *imp = method ? method->imp : NULL;
 
