@@ -568,28 +568,28 @@ static int fo_isa_is(void *obj, const char *cls_name)
 
 static int fo_is_string(void *p)
 {
-    if (!p || (uintptr_t)p < FO_MIN_PTR)
+    if (!p || (uintptr_t)p < FO_MIN_PTR || ((uintptr_t)p & 7))
         return 0;
     return ((fo_string *)p)->magic == FO_STRING_MAGIC;
 }
 
 static int fo_is_data(void *p)
 {
-    if (!p || (uintptr_t)p < FO_MIN_PTR)
+    if (!p || (uintptr_t)p < FO_MIN_PTR || ((uintptr_t)p & 7))
         return 0;
     return ((fo_data *)p)->magic == FO_DATA_MAGIC;
 }
 
 static int fo_is_array(void *p)
 {
-    if (!p || (uintptr_t)p < FO_MIN_PTR)
+    if (!p || (uintptr_t)p < FO_MIN_PTR || ((uintptr_t)p & 7))
         return 0;
     return ((fo_array *)p)->magic == FO_ARRAY_MAGIC;
 }
 
 static int fo_is_dict(void *p)
 {
-    if (!p || (uintptr_t)p < FO_MIN_PTR)
+    if (!p || (uintptr_t)p < FO_MIN_PTR || ((uintptr_t)p & 7))
         return 0;
     return ((fo_dict *)p)->magic == FO_DICT_MAGIC;
 }
