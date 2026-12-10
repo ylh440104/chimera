@@ -910,17 +910,43 @@ static char *safe_dirname(char *p)
 
 #define FN(n, f, k) { n, (void *)(f), k }
 
+/* Darwin and Linux disagree on the numeric values of the mmap flags: Darwin
+   puts MAP_ANON at 0x1000 (Linux uses that bit for MAP_DENYWRITE) and
+   MAP_NORESERVE at 0x0040 (Linux uses 0x4000).  Passing Darwin's word through
+   makes the call fail with EINVAL, which is what left Unity's heap at zero. */
+#define CHM_DARWIN_MAP_SHARED 0x0001
+#define CHM_DARWIN_MAP_PRIVATE 0x0002
+#define CHM_DARWIN_MAP_FIXED 0x0010
+#define CHM_DARWIN_MAP_NORESERVE 0x0040
+#define CHM_DARWIN_MAP_ANON 0x1000
+
+static int chm_mmap_flags(int flags)
+{
+    int result = 0;
+
+    if (flags & CHM_DARWIN_MAP_SHARED) result |= MAP_SHARED;
+    if (flags & CHM_DARWIN_MAP_PRIVATE) result |= MAP_PRIVATE;
+    if (flags & CHM_DARWIN_MAP_FIXED) result |= MAP_FIXED;
+    if (flags & CHM_DARWIN_MAP_ANON) result |= MAP_ANONYMOUS;
+#ifdef MAP_NORESERVE
+    if (flags & CHM_DARWIN_MAP_NORESERVE) result |= MAP_NORESERVE;
+#endif
+    if (!result) result = MAP_PRIVATE;
+    return result;
+}
+
 static void *chm_mmap_logged(void *address, size_t length, int protection, int flags,
                              int descriptor, off_t offset)
 {
-    void *result = mmap(address, length, protection, flags, descriptor, offset);
+    int linux_flags = chm_mmap_flags(flags);
+    void *result = mmap(address, length, protection, linux_flags, descriptor, offset);
 
     if (result == MAP_FAILED || length >= (size_t)(1u << 20)) {
         chm_session *session = chm_foundation_session();
         if (session)
             chm_session_log(session,
-                            "mmap hint=%p len=0x%zx prot=0x%x flags=0x%x fd=%d off=0x%llx -> %p lr=0x%llx",
-                            address, length, protection, flags, descriptor,
+                            "mmap hint=%p len=0x%zx prot=0x%x flags=0x%x/0x%x fd=%d off=0x%llx -> %p lr=0x%llx",
+                            address, length, protection, flags, linux_flags, descriptor,
                             (unsigned long long)offset, result,
                             (unsigned long long)(uintptr_t)__builtin_return_address(0));
     }
