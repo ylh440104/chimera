@@ -137,6 +137,10 @@ static char *strcpy_chk_impl(char *d, const char *s, size_t cap)
         chm_log_bad_pointer("strcpy_chk", d, 0, s);
         return d;
     }
+    if (chm_small_pointer(s)) {
+        chm_log_bad_pointer("strcpy_chk source", s, (uintptr_t)d, NULL);
+        s = NULL;
+    }
     if (!s) {
         d[0] = 0;
         return d;
@@ -901,6 +905,10 @@ static char *safe_strcpy(char *d, const char *s)
     if (chm_small_pointer(d)) {
         chm_log_bad_pointer("strcpy", d, 0, s);
         return d;
+    }
+    if (chm_small_pointer(s)) {
+        chm_log_bad_pointer("strcpy source", s, (uintptr_t)d, NULL);
+        s = NULL;
     }
     if (!s) {
         d[0] = 0;
