@@ -348,9 +348,121 @@ static void *cf_uuid_create_string(void *allocator, const uint8_t *uuid)
     return fo_string_new(text);
 }
 
+
+static void *cf_url_replace_percent_escapes(void *allocator, void *string,
+                                            void *legal, unsigned encoding)
+{
+    const char *src = fo_is_string(string) ? fo_bytes(string) : NULL;
+    char *out;
+    size_t i, o = 0, n;
+    (void)allocator;
+    (void)legal;
+    (void)encoding;
+    if (!src) return NULL;
+    n = strlen(src);
+    out = malloc(n + 1);
+    if (!out) return NULL;
+    for (i = 0; i < n; i++) {
+        if (src[i] == '%' && i + 2 < n + 1 &&
+            ((src[i + 1] >= '0' && src[i + 1] <= '9') ||
+             (src[i + 1] >= 'a' && src[i + 1] <= 'f') ||
+             (src[i + 1] >= 'A' && src[i + 1] <= 'F')) &&
+            ((src[i + 2] >= '0' && src[i + 2] <= '9') ||
+             (src[i + 2] >= 'a' && src[i + 2] <= 'f') ||
+             (src[i + 2] >= 'A' && src[i + 2] <= 'F'))) {
+            int hi = src[i + 1] <= '9' ? src[i + 1] - '0' : (src[i + 1] | 32) - 'a' + 10;
+            int lo = src[i + 2] <= '9' ? src[i + 2] - '0' : (src[i + 2] | 32) - 'a' + 10;
+            out[o++] = (char)((hi << 4) | lo);
+            i += 2;
+        } else {
+            out[o++] = src[i];
+        }
+    }
+    out[o] = 0;
+    {
+        void *result = fo_string_new(out);
+        free(out);
+        return result;
+    }
+}
+
+static signed char cf_url_file_system_representation(void *url, signed char resolve,
+                                                     char *buffer, long capacity)
+{
+    const char *path = fo_is_string(url) ? fo_bytes(url) : NULL;
+    size_t n;
+    int mapped = 0;
+    char host[1024];
+    (void)resolve;
+    if (!path || !buffer || capacity <= 0) return 0;
+    if (chm_foundation_map_path(path, host, sizeof host)) {
+        path = host;
+        mapped = 1;
+    }
+    (void)mapped;
+    n = strlen(path) + 1;
+    if ((long)n > capacity) return 0;
+    memcpy(buffer, path, n);
+    return 1;
+}
+
+static void cf_array_remove_all_cf(void *array)
+{
+    fo_array *a = (fo_array *)array;
+    if (!fo_is_array(a)) return;
+    a->count = 0;
+    a->mutations++;
+}
+
+static void *cf_array_value_at(void *array, long index)
+{
+    fo_array *a = (fo_array *)array;
+    if (!fo_is_array(a) || index < 0 || index >= a->count) return NULL;
+    return a->items[index];
+}
+static void cf_array_append(void *array, void *value)
+{
+    if (fo_is_array(array) && value) a_push((fo_array *)array, value);
+}
+static void cf_array_set(void *array, long index, void *value)
+{
+    fo_array *a = (fo_array *)array;
+    if (!fo_is_array(a) || !value || index < 0 || index >= a->count) return;
+    a->items[index] = value;
+    a->mutations++;
+}
+static void cf_array_insert(void *array, long index, void *value)
+{
+    fo_array *a = (fo_array *)array;
+    if (!fo_is_array(a) || !value || index < 0 || index > a->count) return;
+    if (!a_reserve(a, (size_t)a->count + 1)) return;
+    memmove(&a->items[index + 1], &a->items[index], (size_t)(a->count - index) * sizeof(void *));
+    a->items[index] = value;
+    a->count++;
+    a->mutations++;
+}
+static void cf_array_remove_at(void *array, long index)
+{
+    fo_array *a = (fo_array *)array;
+    if (!fo_is_array(a) || index < 0 || index >= a->count) return;
+    memmove(&a->items[index], &a->items[index + 1], (size_t)(a->count - index - 1) * sizeof(void *));
+    a->count--;
+    a->mutations++;
+}
 void *chm_foundation_cf_lookup(const char *symbol)
 {
     static const struct { const char *name; void *function; } entries[] = {
+        {"_CFURLCreateStringByReplacingPercentEscapesUsingEncoding", cf_url_replace_percent_escapes},
+        {"_CFURLCreateStringByReplacingPercentEscapes", cf_url_replace_percent_escapes},
+        {"_CFURLGetFileSystemRepresentation", cf_url_file_system_representation},
+        {"_CFArrayCreate", cf_array_create},
+        {"_CFArrayGetCount", cf_array_count},
+        {"_CFArrayGetValueAtIndex", cf_array_value_at},
+        {"_CFArrayAppendValue", cf_array_append},
+        {"_CFArraySetValueAtIndex", cf_array_set},
+        {"_CFArrayInsertValueAtIndex", cf_array_insert},
+        {"_CFArrayRemoveValueAtIndex", cf_array_remove_at},
+        {"_CFArrayRemoveAllValues", cf_array_remove_all_cf},
         {"_CFUUIDCreate", cf_uuid_create},
         {"_CFUUIDCreateFromUUIDBytes", cf_uuid_from_bytes},
         {"_CFUUIDCreateString", cf_uuid_create_string},
