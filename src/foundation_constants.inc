@@ -82,9 +82,9 @@ static int constant_symbol_candidate(const char *name)
        (_NSFoo, _kCFFoo, _AVFoo).  Functions such as _class_getName,
        _ivar_getName or _objc_allocateClassPair must never be turned into
        pseudo string constants: guests call them as code. */
+    if (name[0] == 'k' && (name[1] == '_' || (name[1] >= 'A' && name[1] <= 'Z'))) return 1;
     if (name[0] >= 'a' && name[0] <= 'z')
         return 0;
-    if (name[0] == 'k' && (name[1] == '_' || (name[1] >= 'A' && name[1] <= 'Z'))) return 1;
     for (size_t i = 0; i < sizeof(prefixes) / sizeof(*prefixes); i++) {
         size_t length = strlen(prefixes[i]);
         if (strncmp(name, prefixes[i], length)) continue;

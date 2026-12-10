@@ -1,3 +1,93 @@
+
+/* --- minimal ObjC runtime surface imported by UnityFramework --- */
+static const char *class_get_name_impl(void *cls) { return class_name((chm_objc_class *)cls); }
+static signed char class_is_meta_impl(void *cls)
+{
+    chm_class_ro *ro = ro_of((chm_objc_class *)cls);
+    return ro && (ro->flags & 1u) ? 1 : 0;
+}
+static signed char object_is_class_impl(void *object)
+{
+    return object && class_name((chm_objc_class *)object) ? 1 : 0;
+}
+static void *object_set_class_impl(void *object, void *cls)
+{
+    if (object) *(void **)object = cls;
+    return cls;
+}
+static const char *ivar_get_name_impl(void *ivar)
+{
+    chm_ivar *entry = (chm_ivar *)ivar;
+    return entry ? entry->name : NULL;
+}
+static const char *sel_get_name_impl(void *sel) { return (const char *)sel; }
+static const char *protocol_get_name_impl(void *protocol) { (void)protocol; return ""; }
+static char *method_copy_return_type_impl(void *method)
+{
+    const char *types = method_types((objc_method *)method);
+    char *out;
+    size_t n = 0;
+    if (!types) return NULL;
+    while (types[n] && !(types[n] >= '0' && types[n] <= '9')) n++;
+    if (!n) return NULL;
+    out = malloc(n + 1);
+    if (!out) return NULL;
+    memcpy(out, types, n);
+    out[n] = 0;
+    return out;
+}
+static const char *property_get_name_impl(void *property)
+{
+    return property ? ((const char **)property)[0] : NULL;
+}
+static const char *property_get_attrs_impl(void *property)
+{
+    return property ? ((const char **)property)[1] : NULL;
+}
+static char *property_copy_attr_value_impl(void *property, const char *attribute)
+{
+    const char *attrs = property_get_attrs_impl(property);
+    size_t want;
+    if (!attrs || !attribute || !attribute[0]) return NULL;
+    want = strlen(attribute);
+    while ((attrs = strstr(attrs, attribute)) != NULL) {
+        if ((attrs == property_get_attrs_impl(property) || attrs[-1] == ',') &&
+            (attrs[want] == 0 || attrs[want] == ','))
+            return strdup(attribute);
+        attrs += want;
+    }
+    return NULL;
+}
+static void **property_copy_attr_list_impl(void *property, unsigned *count)
+{
+    (void)property;
+    if (count) *count = 0;
+    return NULL;
+}
+static void *objc_required_class_impl(const char *name)
+{
+    void *cls = chm_objc_session_get_class(g_active_session, name);
+    return cls ? cls : chm_foundation_lookup_class(name);
+}
+static void **objc_class_names_for_image_impl(const void *header, unsigned *count)
+{
+    (void)header;
+    if (count) *count = 0;
+    return NULL;
+}
+static void *objc_allocate_pair_impl(const char *name, const char *superclass, size_t extra)
+{
+    (void)name; (void)superclass; (void)extra;
+    return NULL;
+}
+static signed char objc_register_pair_impl(void *cls) { (void)cls; return 0; }
+static signed char objc_initialize_pair_impl(const char *name, const char *superclass, void *cls, void *meta)
+{
+    (void)name; (void)superclass; (void)cls; (void)meta;
+    return 0;
+}
+static signed char objc_read_pair_impl(void *cls, const void *data) { (void)cls; (void)data; return 0; }
+
 static chm_ivar *ivar_in_class(chm_objc_class *cls, const char *name)
 {
     int depth;
