@@ -313,6 +313,14 @@ static void *readable_class_pointer(void *object)
     isa = *(void **)object;
     if (!isa || ((uintptr_t)isa & 7u)) return NULL;
     if (!chm_page_readable(isa)) return NULL;
+    {
+        uint64_t bits = ((chm_objc_class *)isa)->bits;
+        if (bits) {
+            void *ro = (void *)(uintptr_t)(bits & 0x00007ffffffffff8ull);
+            if (((uintptr_t)ro & 7u) || !chm_page_readable(ro))
+                return NULL;
+        }
+    }
     return isa;
 }
 
