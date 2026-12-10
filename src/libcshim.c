@@ -910,6 +910,23 @@ static char *safe_dirname(char *p)
 
 #define FN(n, f, k) { n, (void *)(f), k }
 
+static void *chm_mmap_logged(void *address, size_t length, int protection, int flags,
+                             int descriptor, off_t offset)
+{
+    void *result = mmap(address, length, protection, flags, descriptor, offset);
+
+    if (result == MAP_FAILED || length >= (size_t)(1u << 20)) {
+        chm_session *session = chm_foundation_session();
+        if (session)
+            chm_session_log(session,
+                            "mmap hint=%p len=0x%zx prot=0x%x flags=0x%x fd=%d off=0x%llx -> %p lr=0x%llx",
+                            address, length, protection, flags, descriptor,
+                            (unsigned long long)offset, result,
+                            (unsigned long long)(uintptr_t)__builtin_return_address(0));
+    }
+    return result;
+}
+
 static const chm_entry g_entries[] = {
     FN("_objc_sync_enter", pt_objc_sync_enter, "objc.sync"),
     FN("_objc_sync_exit", pt_objc_sync_exit, "objc.sync"),
@@ -1058,7 +1075,7 @@ static const chm_entry g_entries[] = {
     FN("_arc4random", arc4random_impl, "libc.random"),
     FN("_getsectiondata", getsectiondata_impl, "dyld"),
     FN("_abs", abs, "libc.math"),
-    FN("_mmap", mmap, "libc.mem"),
+    FN("_mmap", chm_mmap_logged, "libc.mem"),
     FN("_mprotect", mprotect, "libc.mem"),
     FN("_munmap", munmap, "libc.mem"),
     FN("_msync", msync_impl, "libc.mem"),

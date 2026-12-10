@@ -180,6 +180,13 @@ static int chm_vm_allocate(unsigned task, uint64_t *address, uint64_t size, int 
     mapped = mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (mapped == MAP_FAILED) return 3;
     *address = (uint64_t)(uintptr_t)mapped;
+    if (size >= (uint64_t)(1u << 20)) {
+        chm_session *session = chm_foundation_session();
+        if (session)
+            chm_session_log(session, "vm_allocate size=0x%llx -> 0x%llx lr=0x%llx",
+                            (unsigned long long)size, (unsigned long long)*address,
+                            (unsigned long long)(uintptr_t)__builtin_return_address(0));
+    }
     return 0;
 }
 

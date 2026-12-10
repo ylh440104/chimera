@@ -325,6 +325,35 @@ static void describe_value(chm_session *s, int slot, uint64_t v)
     }
 }
 
+static int guest_text_address(chm_session *s, uint64_t v, char *text, size_t size)
+{
+    int k;
+
+    for (k = 0; s && k < s->image_count; ++k) {
+        chm_image *img = &s->images[k];
+        uint32_t q;
+        for (q = 0; q < img->nsegs; ++q) {
+            chm_segment *sg = &img->segs[q];
+            uint64_t start = sg->vmaddr + img->slide;
+            int j;
+            if (!(sg->initprot & 4) || v < start || v >= start + sg->vmsize)
+                continue;
+            for (j = 0; j < (int)sg->nsects; ++j) {
+                uint64_t ss = sg->sects[j].addr + img->slide;
+                if (v >= ss && v < ss + sg->sects[j].size) {
+                    snprintf(text, size, "img%d %s+0x%llx", k, sg->sects[j].sect,
+                             (unsigned long long)(v - ss));
+                    return 1;
+                }
+            }
+            snprintf(text, size, "img%d %s+0x%llx", k, sg->name,
+                     (unsigned long long)(v - start));
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void dump_stack(chm_session *s, uint64_t sp)
 {
     int i;
@@ -332,6 +361,16 @@ static void dump_stack(chm_session *s, uint64_t sp)
     if (!s || !sp)
         return;
     chm_session_log(s, "stack base 0x%llx", (unsigned long long)sp);
+    for (i = 0; i < 256; i++) {
+        uint64_t v = 0;
+        char text[160];
+
+        if (!probe_read(sp + (uint64_t)i * 8, &v))
+            break;
+        if (!v || !guest_text_address(s, v, text, sizeof(text)))
+            continue;
+        chm_session_log(s, "  ret[%d] 0x%llx %s", i, (unsigned long long)v, text);
+    }
     for (i = 0; i < 64; i++) {
         uint64_t v = 0;
 
