@@ -32,8 +32,14 @@ static objc_method *method_local(chm_objc_class *owner, const char *sel)
 {
     objc_method_store *store = g_active_session ? g_active_session->objc_methods : NULL;
     if (!store || !owner || !sel) return NULL;
-    for (objc_method *m = store->bucket[method_bucket(owner, sel)]; m; m = m->next)
+    for (objc_method *m = store->bucket[method_bucket(owner, sel)]; m; m = m->next) {
+        if (((uintptr_t)m & 7) || !chm_page_readable(m)) {
+            if (g_active_session)
+                chm_session_log(g_active_session, "corrupt method chain for %s (%p)", sel, (void *)m);
+            return NULL;
+        }
         if (m->owner == owner && !strcmp(m->name, sel)) return m;
+    }
     return NULL;
 }
 

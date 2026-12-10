@@ -214,6 +214,7 @@ void chm_objc_reconcile_classes(chm_session *s)
     for (int i = 0; i < s->class_count; i++) reconcile_class(s->classes[i].cls, 0);
 }
 
+static int chm_page_readable(const void *pointer);
 #include "objc_methods.inc"
 #include "objc_extra.inc"
 
