@@ -259,6 +259,12 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
     for (i = 0; i < s->export_count; i++) {
         if (strcmp(s->exports[i].name, name) == 0) {
             *out = s->exports[i].addr;
+            if ((s->exports[i].addr >> 32) == 0x7au) {
+                int ei = s->exports[i].image_index;
+                chm_session_log(s, "export %s -> host 0x%llx image=%d path=%s", name,
+                                (unsigned long long)s->exports[i].addr, ei,
+                                ei >= 0 && ei < s->image_count ? s->image_paths[ei] : "?");
+            }
             return 1;
         }
     }
