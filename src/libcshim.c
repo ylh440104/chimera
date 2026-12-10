@@ -863,10 +863,34 @@ static char *safe_strstr(const char *h, const char *n)
     return strstr(h, n);
 }
 
+static int chm_small_pointer(const void *pointer)
+{
+    uintptr_t address = (uintptr_t)pointer;
+
+    return address && address < UINT64_C(0x10000);
+}
+
+static void chm_log_bad_pointer(const char *what, const void *destination, uintptr_t extra,
+                                const void *source)
+{
+    chm_session *session = chm_foundation_session();
+
+    if (!session)
+        return;
+    chm_session_log(session, "%s on placeholder destination 0x%llx (0x%llx) source %p lr 0x%llx",
+                    what, (unsigned long long)(uintptr_t)destination,
+                    (unsigned long long)extra, source,
+                    (unsigned long long)(uintptr_t)__builtin_return_address(0));
+}
+
 static char *safe_strcpy(char *d, const char *s)
 {
     if (!d)
         return d;
+    if (chm_small_pointer(d)) {
+        chm_log_bad_pointer("strcpy", d, 0, s);
+        return d;
+    }
     if (!s) {
         d[0] = 0;
         return d;
@@ -878,6 +902,10 @@ static void *safe_memcpy(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)
         return d;
+    if (chm_small_pointer(d)) {
+        chm_log_bad_pointer("memcpy", d, n, s);
+        return d;
+    }
     return memcpy(d, s, n);
 }
 
