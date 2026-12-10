@@ -204,6 +204,12 @@ static int bind_one(chm_image *img, chm_bind_state *s, int mode)
     if (found) {
         if (add_signed(img, value, s->addend, &value))
             return -1;
+        if (strstr(s->symbol, "cxa") || strstr(s->symbol, "throw") ||
+            strstr(s->symbol, "exception")) {
+            CHM_BIND_LOG("bind %s = 0x%llx seg=%u off=0x%llx found=%d",
+                         s->symbol, (unsigned long long)value,
+                         (unsigned)s->segment, (unsigned long long)s->offset, found);
+        }
         if (chm_bind_watch(value) && !chm_host_exec(value)) {
             CHM_BIND_LOG("%s -> 0x%llx (non-exec) slot seg=%u off=0x%llx",
                                 s->symbol, (unsigned long long)value,
