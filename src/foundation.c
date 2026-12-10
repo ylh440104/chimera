@@ -2445,20 +2445,13 @@ static void *ms_string_with_string(void *cls, const char *sel, void *other)
 
 static void *dict_with_objects_and_keys(void *cls, const char *sel, void *first, ...)
 {
-    va_list ap;
+    /* The guest bridge does not marshal variadic arguments, so only the
+       first pair is trustworthy.  Return an empty mutable dictionary
+       instead of reading host stack garbage. */
     void *dict = fo_dict_new();
-    void *value = first;
     (void)cls;
     (void)sel;
-    if (!dict) return NULL;
-    va_start(ap, first);
-    while (value) {
-        void *key = va_arg(ap, void *);
-        if (!key) break;
-        d_put((fo_dict *)dict, key, value);
-        value = va_arg(ap, void *);
-    }
-    va_end(ap);
+    (void)first;
     return dict;
 }
 
