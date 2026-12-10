@@ -235,6 +235,39 @@ static void record_missing(chm_session *s, int32_t image, const char *name, bool
     }
 }
 
+static int chm_session_exec_addr(uint64_t addr)
+{
+    FILE *f = fopen("/proc/self/maps", "re");
+    if (!f)
+        return 1;
+    char line[512];
+    int exec = 0;
+    while (fgets(line, sizeof line, f)) {
+        unsigned long lo = 0, hi = 0;
+        char perms[8] = {0};
+        if (sscanf(line, "%lx-%lx %7s", &lo, &hi, perms) != 3)
+            continue;
+        if (addr >= lo && addr < hi) {
+            exec = perms[2] == 'x';
+            break;
+        }
+    }
+    fclose(f);
+    return exec;
+}
+
+static void *chm_session_host_imp(chm_session *s, const char *name, void *p)
+{
+    uint64_t a = (uint64_t)(uintptr_t)p;
+    if (!p || a < 0x7000000000ULL)
+        return p;
+    if (chm_session_exec_addr(a))
+        return p;
+    chm_session_log(s, "non-exec symbol %s -> 0x%llx (treated missing)", name,
+                    (unsigned long long)a);
+    return NULL;
+}
+
 static int session_resolve(const chm_image *img, int32_t ordinal, const char *name,
                            bool weak, uint64_t *out, void *ctx)
 {
@@ -268,7 +301,7 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
             return 1;
         }
     }
-    p = chm_objc_session_lookup(s, name);
+    p = chm_session_host_imp(s, name, chm_objc_session_lookup(s, name));
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
         return 1;
@@ -278,7 +311,7 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
         *out = (uint64_t)(uintptr_t)p;
         return 1;
     }
-    p = chm_runtime_lookup(name);
+    p = chm_session_host_imp(s, name, chm_runtime_lookup(name));
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
         if ((*out >> 32) == 0x7au)
@@ -286,17 +319,17 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
                             (unsigned long long)*out, chm_runtime_kind(name) ? chm_runtime_kind(name) : "?");
         return 1;
     }
-    p = chm_frameworks_lookup(name);
+    p = chm_session_host_imp(s, name, chm_frameworks_lookup(name));
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
         return 1;
     }
-    p = chm_swift_lookup(name);
+    p = chm_session_host_imp(s, name, chm_swift_lookup(name));
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
         return 1;
     }
-    p = chm_gles_lookup(name);
+    p = chm_session_host_imp(s, name, chm_gles_lookup(name));
     if (p) {
         *out = (uint64_t)(uintptr_t)p;
         return 1;
