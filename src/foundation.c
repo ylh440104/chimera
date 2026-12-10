@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 #include <dirent.h>
@@ -2430,6 +2431,68 @@ static void *bundle_id(void *self, const char *sel)
 #include "foundation_altkit.inc"
 #include "foundation_extra.inc"
 #include "foundation_extra_classes.inc"
+
+static void *ms_string_with_string(void *cls, const char *sel, void *other)
+{
+    const char *bytes = fo_is_string(other) ? fo_bytes(other) : "";
+    void *out;
+    (void)sel;
+    if (!bytes) bytes = "";
+    out = fo_string_new(bytes);
+    if (out && cls) *(void **)out = cls;
+    return out;
+}
+
+static void *dict_with_objects_and_keys(void *cls, const char *sel, void *first, ...)
+{
+    va_list ap;
+    void *dict = fo_dict_new();
+    void *value = first;
+    (void)cls;
+    (void)sel;
+    if (!dict) return NULL;
+    va_start(ap, first);
+    while (value) {
+        void *key = va_arg(ap, void *);
+        if (!key) break;
+        d_put((fo_dict *)dict, key, value);
+        value = va_arg(ap, void *);
+    }
+    va_end(ap);
+    return dict;
+}
+
+static void *f_attrs_fs(void *self, const char *sel, void *path, void **error)
+{
+    char mapped[1024];
+    struct statvfs vfs;
+    void *dict;
+    (void)self;
+    (void)sel;
+    if (error) *error = NULL;
+    if (!chm_foundation_map_path(fo_bytes(path), mapped, sizeof(mapped))) {
+        if (error) *error = make_error("NSCocoaErrorDomain", 4, "bad path");
+        return NULL;
+    }
+    if (statvfs(mapped, &vfs) != 0) {
+        if (error) *error = make_error("NSCocoaErrorDomain", 4, "statvfs failed");
+        return NULL;
+    }
+    dict = fo_dict_new();
+    if (!dict) return NULL;
+    d_put((fo_dict *)dict, fo_string_new("NSFileSystemFreeSize"),
+          n_unsigned(NULL, NULL, (uint64_t)vfs.f_bavail * vfs.f_frsize));
+    d_put((fo_dict *)dict, fo_string_new("NSFileSystemSize"),
+          n_unsigned(NULL, NULL, (uint64_t)vfs.f_blocks * vfs.f_frsize));
+    d_put((fo_dict *)dict, fo_string_new("NSFileSystemFreeNodes"),
+          n_unsigned(NULL, NULL, (uint64_t)vfs.f_favail));
+    d_put((fo_dict *)dict, fo_string_new("NSFileSystemNodes"),
+          n_unsigned(NULL, NULL, (uint64_t)vfs.f_files));
+    d_put((fo_dict *)dict, fo_string_new("NSFileSystemBlockSize"),
+          n_unsigned(NULL, NULL, (uint64_t)vfs.f_frsize));
+    return dict;
+}
+
 static const struct {
     const char *sel;
     void *imp;
@@ -2481,6 +2544,9 @@ static const struct {
     { "hasSuffix:", (void *)s_has_suffix },
     { "isAbsolutePath", (void *)s_is_absolute },
     { "stringWithUTF8String:", (void *)s_with_utf8 },
+    { "stringWithString:", (void *)ms_string_with_string },
+    { "dictionaryWithObjectsAndKeys:", (void *)dict_with_objects_and_keys },
+    { "attributesOfFileSystemForPath:error:", (void *)f_attrs_fs },
     { "stringWithCString:encoding:", (void *)s_with_utf8 },
     { "stringWithFormat:", (void *)chm_ns_format_entry },
     { "localizedStringWithFormat:", (void *)chm_ns_format_entry },
