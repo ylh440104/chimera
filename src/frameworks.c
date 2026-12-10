@@ -570,25 +570,28 @@ static int chm_atomic_pointer_ok(const void *pointer)
 {
     uintptr_t address = (uintptr_t)pointer;
 
-    /* Guest objects live in mapped images, the sandbox heap or the stack; every
-       one of those is above the 4 GiB mark on both 64-bit guests. */
+    /* Guest objects live in mapped images, the sandbox heap or the stack; all
+       of them sit far above the low placeholder values Darwin never sees. */
     return address >= UINT64_C(0x100000000);
 }
 
-static int32_t chm_atomic_add32(int32_t *value, int32_t amount)
+/* Darwin spells these as OSAtomicAdd32(amount, address): the amount comes
+   first.  Keeping that order matters, Unity passes the object field address
+   and a counter, and a swapped signature corrupts both. */
+static int32_t chm_atomic_add32(int32_t amount, int32_t *value)
 {
     if (!chm_atomic_pointer_ok(value)) {
         chm_session *session = chm_foundation_session();
         if (session)
-            chm_session_log(session, "atomic32 on invalid pointer 0x%llx from lr 0x%llx",
-                            (unsigned long long)(uintptr_t)value,
+            chm_session_log(session, "atomic32 on invalid pointer 0x%llx amount 0x%x from lr 0x%llx",
+                            (unsigned long long)(uintptr_t)value, (unsigned)amount,
                             (unsigned long long)(uintptr_t)__builtin_return_address(0));
         return 0;
     }
-    return __atomic_fetch_add(value, amount, __ATOMIC_SEQ_CST);
+    return __atomic_fetch_add(value, amount, __ATOMIC_SEQ_CST) + amount;
 }
 
-static int64_t chm_atomic_add64(int64_t *value, int64_t amount)
+static int64_t chm_atomic_add64(int64_t amount, int64_t *value)
 {
     if (!chm_atomic_pointer_ok(value)) {
         chm_session *session = chm_foundation_session();
@@ -598,17 +601,23 @@ static int64_t chm_atomic_add64(int64_t *value, int64_t amount)
                             (unsigned long long)(uintptr_t)__builtin_return_address(0));
         return 0;
     }
-    return __atomic_fetch_add(value, amount, __ATOMIC_SEQ_CST);
+    return __atomic_fetch_add(value, amount, __ATOMIC_SEQ_CST) + amount;
 }
 
-static signed char chm_atomic_cas32(int32_t *value, int32_t expected, int32_t desired)
+static signed char chm_atomic_cas32(int32_t expected, int32_t desired, int32_t *value)
 {
-    return __atomic_compare_exchange_n(value, &expected, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    if (!chm_atomic_pointer_ok(value))
+        return 0;
+    return __atomic_compare_exchange_n(value, &expected, desired, 0,
+                                       __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
 }
 
-static signed char chm_atomic_cas_ptr(void *value, void *expected, void *desired)
+static signed char chm_atomic_cas_ptr(void *expected, void *desired, void **value)
 {
-    return __atomic_compare_exchange_n((void **)value, &expected, desired, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    if (!chm_atomic_pointer_ok(value))
+        return 0;
+    return __atomic_compare_exchange_n(value, &expected, desired, 0,
+                                       __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
 }
 
 static void chm_memory_barrier(void)
@@ -845,6 +854,7 @@ static const fw_entry g_fw[] = {
     { "__toupper", (void *)chm_upper },
     { "_OSAtomicAdd32", (void *)chm_atomic_add32 },
     { "_OSAtomicAdd32Barrier", (void *)chm_atomic_add32 },
+    { "_OSAtomicAdd64", (void *)chm_atomic_add64 },
     { "_OSAtomicAdd64Barrier", (void *)chm_atomic_add64 },
     { "_OSAtomicCompareAndSwap32", (void *)chm_atomic_cas32 },
     { "_OSAtomicCompareAndSwap32Barrier", (void *)chm_atomic_cas32 },
