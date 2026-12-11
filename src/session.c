@@ -729,6 +729,9 @@ static void chm_tls_prepare(chm_session *s)
             return;
         }
         tp = (uintptr_t)anon;
+        if (s) chm_session_log(s, "tls: guest thread pointer at 0x%llx (register left untouched)",
+                               (unsigned long long)tp);
+        return;
 #if defined(__aarch64__)
         __asm__ volatile("msr tpidrro_el0, %0" : : "r"(tp));
 #endif
