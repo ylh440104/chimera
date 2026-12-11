@@ -653,10 +653,49 @@ static void dyld_stub_binder_impl(void)
 {
 }
 
+/* When guest code throws, libc++abi calls back into our tiny runtime.  Because
+   the guest frames live on the host stack but carry no unwind information the
+   host unwinder can use, we cannot continue the search: record the failure and
+   stop only the guest entry point instead of aborting the whole process (which
+   would take the Android activity with it). */
 static void unwind_resume_impl(void **frame)
 {
     (void)frame;
+    chm_session_log(chm_foundation_session(), "unwind_resume: no guest handler");
     abort();
+}
+
+static void std_terminate_impl(void)
+{
+    chm_session_log(chm_foundation_session(), "std::terminate reached");
+    abort();
+}
+
+static void *std_set_terminate_impl(void *handler)
+{
+    (void)handler;
+    return (void *)(uintptr_t)&std_terminate_impl;
+}
+
+static void std_rethrow_exception_impl(void *ptr)
+{
+    (void)ptr;
+    chm_session_log(chm_foundation_session(),
+                    "std::rethrow_exception on unhandled guest exception");
+    abort();
+}
+
+static void *cxa_allocate_exception_impl(size_t size)
+{
+    void *block = calloc(1, size ? size : 16);
+    if (!block)
+        chm_session_log(chm_foundation_session(), "cxa_allocate_exception failed size=%zu", size);
+    return block;
+}
+
+static void cxa_free_exception_impl(void *block)
+{
+    free(block);
 }
 
 _Static_assert(sizeof(void *) * 3 == 24, "Darwin TLV descriptors are three pointers");
@@ -1287,6 +1326,11 @@ static const chm_entry g_entries[] = {
     FN("__tlv_bootstrap", chm_tlv_bootstrap_entry, "libc.tlv"),
     FN("__tlv_atexit", chm_tlv_atexit, "libc.tlv"),
     FN("__Unwind_Resume", unwind_resume_impl, "unwind"),
+    FN("__ZSt9terminatev", std_terminate_impl, "cxx"),
+    FN("__ZSt13set_terminatePFvvE", std_set_terminate_impl, "cxx"),
+    FN("__ZSt17rethrow_exceptionSt13exception_ptr", std_rethrow_exception_impl, "cxx"),
+    FN("___cxa_allocate_exception", cxa_allocate_exception_impl, "cxx"),
+    FN("___cxa_free_exception", cxa_free_exception_impl, "cxx"),
     { NULL, NULL, NULL }
 };
 
