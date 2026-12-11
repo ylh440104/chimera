@@ -1404,6 +1404,11 @@ static void *chm_host_symbol(const char *name)
         void *host_address = dlsym(RTLD_DEFAULT, symbol);
         if (host_address) return host_address;
     }
+    if (!strncmp(symbol, "pthread_cond", 12) || !strncmp(symbol, "sem_", 4) ||
+        !strcmp(symbol, "select") || !strcmp(symbol, "poll")) {
+        if (chm_foundation_session())
+            chm_session_log(chm_foundation_session(), "host wait: %s", symbol);
+    }
     if (!strncmp(symbol, "pthread_", 8) || !strncmp(symbol, "sem_", 4) ||
         !strncmp(symbol, "posix_", 6) || !strncmp(symbol, "gettimeofday", 12) ||
         !strncmp(symbol, "clock_gettime", 13) || !strncmp(symbol, "clock_getres", 12))
