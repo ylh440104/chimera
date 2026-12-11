@@ -1,11 +1,28 @@
 #include <pthread.h>
+#include <time.h>
+#include <unistd.h>
 
 static pthread_mutex_t guest_gate = PTHREAD_MUTEX_INITIALIZER;
 static _Thread_local unsigned guest_depth;
 
 void chm_guest_lock(void)
 {
-    if (!guest_depth) pthread_mutex_lock(&guest_gate);
+    if (!guest_depth) {
+        /* The gate is held across the whole guest call.  If the guest blocks
+           inside a dispatch/poll path it holds this mutex and every other
+           thread stops, which looks exactly like a hang with no log output.
+           Detect that state instead of waiting forever. */
+        struct timespec deadline;
+        clock_gettime(CLOCK_REALTIME, &deadline);
+        deadline.tv_sec += 5;
+        if (pthread_mutex_timedlock(&guest_gate, &deadline) != 0) {
+            chm_session *s = chm_foundation_session();
+            if (s)
+                chm_session_log(s, "gate: guest lock held elsewhere, pid %d, waiting",
+                                (int)getpid());
+            pthread_mutex_lock(&guest_gate);
+        }
+    }
     guest_depth++;
 }
 
