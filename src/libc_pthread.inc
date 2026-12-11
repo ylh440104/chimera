@@ -675,7 +675,19 @@ static int pt_mutex_acquire(void *object, int try_only)
     if (!result && mutex->count) {
         mutex->waiters++;
         depth = chm_guest_suspend();
-        while (mutex->count && !chm_pthread_stopping()) pthread_cond_wait(&pt_changed, &pt_lock);
+        {
+            int waited = 0;
+            while (mutex->count && !chm_pthread_stopping()) {
+                struct timespec deadline;
+                clock_gettime(CLOCK_REALTIME, &deadline);
+                deadline.tv_sec += 1;
+                pthread_cond_timedwait(&pt_changed, &pt_lock, &deadline);
+                if (++waited == 2 && chm_foundation_session())
+                    chm_session_log(chm_foundation_session(),
+                                    "pt_mutex: still waiting after 2s (lr 0x%llx)",
+                                    (unsigned long long)chm_trap_lr());
+            }
+        }
         mutex->waiters--;
         if (chm_pthread_stopping()) result = ECANCELED;
     }
