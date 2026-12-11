@@ -1029,6 +1029,7 @@ static void *guarded_memset(void *d, int c, size_t n)
     return memset(d, c, n);
 }
 
+
 static void *safe_memcpy(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)

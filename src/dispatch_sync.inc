@@ -98,6 +98,19 @@ static long semaphore_signal(void *object)
     return woke;
 }
 
+
+static void dispatch_note_stall(const char *what, uint64_t deadline)
+{
+    static int logged;
+    if (logged > 32)
+        return;
+    logged++;
+    if (g_dispatch_session)
+        chm_session_log(g_dispatch_session, "stall: %s timed out (deadline 0x%llx) lr 0x%llx",
+                        what, (unsigned long long)deadline,
+                        (unsigned long long)chm_trap_lr());
+}
+
 static long semaphore_wait(void *object, uint64_t when)
 {
     start_workers();
@@ -125,5 +138,7 @@ static long semaphore_wait(void *object, uint64_t when)
     }
     pthread_mutex_unlock(&queue_lock);
     chm_guest_resume(depth);
+    if (result == 1)
+        dispatch_note_stall("semaphore_wait", when);
     return result;
 }
