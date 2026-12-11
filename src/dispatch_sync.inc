@@ -105,8 +105,9 @@ static void dispatch_note_stall(const char *what, uint64_t deadline)
     if (logged > 32)
         return;
     logged++;
-    if (g_dispatch_session)
-        chm_session_log(g_dispatch_session, "stall: %s timed out (deadline 0x%llx) lr 0x%llx",
+    chm_session *session = chm_foundation_session();
+    if (session)
+        chm_session_log(session, "stall: %s timed out (deadline 0x%llx) lr 0x%llx",
                         what, (unsigned long long)deadline,
                         (unsigned long long)chm_trap_lr());
 }
