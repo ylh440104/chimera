@@ -800,8 +800,13 @@ static void *session_watchdog(void *arg)
             break;
         if (monotonic_ms() - g_last_activity_ms < 6000)
             continue;
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_INFO, "ChimeraWatch", "idle for %llu ms",
+                            (unsigned long long)(monotonic_ms() - g_last_activity_ms));
+#else
         chm_session_log(s, "watchdog: guest idle for %llu ms",
                         (unsigned long long)(monotonic_ms() - g_last_activity_ms));
+#endif
         DIR *dir = opendir("/proc/self/task");
         if (dir) {
             struct dirent *ent;
@@ -830,7 +835,12 @@ static void *session_watchdog(void *arg)
                 }
                 const char *close_paren = strrchr(stat, ')');
                 char state = close_paren && close_paren[1] == ' ' ? close_paren[2] : '?';
+#ifdef __ANDROID__
+                __android_log_print(ANDROID_LOG_INFO, "ChimeraWatch", "tid=%s %s %c",
+                                    ent->d_name, comm, state);
+#else
                 chm_session_log(s, "watchdog: tid=%s %s %c", ent->d_name, comm, state);
+#endif
                 shown++;
             }
             closedir(dir);
