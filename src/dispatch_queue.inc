@@ -1,3 +1,4 @@
+int chm_guest_trylock(void);
 #include <pthread.h>
 #include <stdatomic.h>
 #include <time.h>
@@ -327,6 +328,11 @@ size_t chm_dispatch_pump(chm_session *session)
         pthread_mutex_unlock(&queue_lock);
         if (!found) break;
         queue_object *previous = current_queue; current_queue = &main_queue;
+        if (!chm_guest_trylock()) {
+            current_queue = previous;
+            break; /* guest gate busy: leave the job for the next pump */
+        }
+        chm_guest_unlock();
         int rc = chm_session_callback(queue_session, invoke_job, &job);
         current_queue = previous;
         finish_job(&main_queue, &job, rc, 0);
