@@ -1030,6 +1030,22 @@ static void *guarded_memset(void *d, int c, size_t n)
 }
 
 
+static int ns_get_executable_path(char *buf, uint32_t *size)
+{
+    chm_session *session = chm_foundation_session();
+    const char *path = session && session->exe_path[0] ? session->exe_path : "/";
+    uint32_t need = (uint32_t)strlen(path) + 1;
+    if (!size)
+        return -1;
+    if (!buf || *size < need) {
+        *size = need;
+        return -1;
+    }
+    memcpy(buf, path, need);
+    *size = need;
+    return 0;
+}
+
 static void *safe_memcpy(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)
@@ -1179,6 +1195,8 @@ static const chm_entry g_entries[] = {
     FN("_realloc", realloc, "libc.alloc"),
     FN("_reallocf", realloc, "libc.alloc"),
     FN("_free", free, "libc.alloc"),
+    FN("__NSGetExecutablePath", ns_get_executable_path, "libc.path"),
+    FN("_NSGetExecutablePath", ns_get_executable_path, "libc.path"),
     FN("_memcmp", safe_memcmp, "libc.mem"),
     FN("_memcpy", safe_memcpy, "libc.mem"),
     FN("_memmove", safe_memmove, "libc.mem"),
