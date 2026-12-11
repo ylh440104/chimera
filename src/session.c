@@ -762,6 +762,37 @@ static int setup_env(void)
            setenv("XDG_CACHE_HOME", path, 1) == 0;
 }
 
+/* Diagnostics appended after the normal log so the Android side can follow the
+   launch past `run: entry returned 0`.  The main buffer is a ring that drops
+   older lines once the guest starts producing messages, which hides exactly the
+   part we need. */
+static char g_trail[64 * 1024];
+static size_t g_trail_len;
+
+void chm_session_note(const char *fmt, ...)
+{
+    va_list ap;
+    size_t space, written;
+    if (!fmt)
+        return;
+    space = sizeof(g_trail) - g_trail_len;
+    if (space < 8)
+        return;
+    va_start(ap, fmt);
+    written = (size_t)vsnprintf(g_trail + g_trail_len, space, fmt, ap);
+    va_end(ap);
+    if (written >= space)
+        written = space - 1;
+    g_trail_len += written;
+    g_trail[g_trail_len++] = '\n';
+    g_trail[g_trail_len] = 0;
+}
+
+const char *chm_session_trail(void)
+{
+    return g_trail;
+}
+
 int chm_session_run(chm_session *s, int argc, char **argv)
 {
     if (!s || !s->prepared || !s->images[0].executable)
@@ -771,7 +802,9 @@ int chm_session_run(chm_session *s, int argc, char **argv)
         return -1;
     }
     chm_tls_prepare(s);
+    chm_session_note("run: entering guest entry point argv=%p argc=%d", (void *)argv, argc);
     s->exit_code = chm_session_execute(s, &s->images[0], argc, argv);
+    chm_session_note("run: entry returned %d", s->exit_code);
     chm_objc_dump_trace(s);
     return s->exit_code;
 }

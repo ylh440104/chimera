@@ -122,6 +122,15 @@ JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_report(JNIEnv *env, jclass
     if (!g_session)
         return (*env)->NewStringUTF(env, "no session");
     chm_session_report(g_session, out, sizeof(out));
+    {
+        size_t used = strlen(out);
+        const char *trail = chm_session_trail();
+        if (trail && trail[0] && used + 4 < sizeof(out)) {
+            int n = snprintf(out + used, sizeof(out) - used, "--\n%s", trail);
+            if (n < 0)
+                out[used] = 0;
+        }
+    }
     return (*env)->NewStringUTF(env, out);
 }
 
