@@ -325,7 +325,7 @@ static int bind_lazy_pointers(chm_image *img)
                 if (sym_index >= img->nsyms)
                     continue;
                 const chm_symbol *sym = &img->syms[sym_index];
-                if (!sym->name[0] || (sym->type & 0xe0) || (sym->type & 0x0e) != 0x0e)
+                if (!sym->name[0] || (sym->type & 0xe0))
                     continue;
                 slot_value = (uint64_t *)(uintptr_t)(sec->addr + img->slide + j * sizeof(void *));
                 if (!img->resolver)
