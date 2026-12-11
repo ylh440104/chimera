@@ -1,5 +1,8 @@
 #include "chm_session.h"
+#include <time.h>
+#include <pthread.h>
 int chm_guest_trylock(void);
+void chm_session_touch(void);
 #include "chm_runtime.h"
 #include "chm_format.h"
 
@@ -422,6 +425,7 @@ void chm_session_log(chm_session *s, const char *fmt, ...)
     chm_guest_lock();
     va_list ap;
     char line[512];
+    chm_session_touch();
     va_start(ap, fmt);
     chm_format(line, sizeof(line), fmt, ap);
     va_end(ap);
@@ -770,6 +774,71 @@ static int setup_env(void)
 static char g_trail[64 * 1024];
 static size_t g_trail_len;
 
+
+static volatile int g_watchdog_run;
+static volatile uint64_t g_last_activity_ms;
+
+static uint64_t monotonic_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
+
+void chm_session_touch(void)
+{
+    g_last_activity_ms = monotonic_ms();
+}
+
+static void *session_watchdog(void *arg)
+{
+    chm_session *s = arg;
+    while (g_watchdog_run) {
+        struct timespec pause = { 3, 0 };
+        nanosleep(&pause, NULL);
+        if (!g_watchdog_run)
+            break;
+        if (monotonic_ms() - g_last_activity_ms < 6000)
+            continue;
+        chm_session_log(s, "watchdog: guest idle for %llu ms",
+                        (unsigned long long)(monotonic_ms() - g_last_activity_ms));
+        DIR *dir = opendir("/proc/self/task");
+        if (dir) {
+            struct dirent *ent;
+            int shown = 0;
+            while ((ent = readdir(dir)) != NULL && shown < 14) {
+                char path[128], comm[64] = {0}, stat[512] = {0};
+                FILE *f;
+                if (ent->d_name[0] < '0' || ent->d_name[0] > '9')
+                    continue;
+                snprintf(path, sizeof(path), "/proc/self/task/%s/comm", ent->d_name);
+                f = fopen(path, "re");
+                if (f) {
+                    if (fgets(comm, sizeof(comm), f)) {
+                        size_t n = strlen(comm);
+                        if (n && comm[n - 1] == '\n')
+                            comm[n - 1] = 0;
+                    }
+                    fclose(f);
+                }
+                snprintf(path, sizeof(path), "/proc/self/task/%s/stat", ent->d_name);
+                f = fopen(path, "re");
+                if (f) {
+                    size_t n = fread(stat, 1, sizeof(stat) - 1, f);
+                    stat[n] = 0;
+                    fclose(f);
+                }
+                const char *close_paren = strrchr(stat, ')');
+                char state = close_paren && close_paren[1] == ' ' ? close_paren[2] : '?';
+                chm_session_log(s, "watchdog: tid=%s %s %c", ent->d_name, comm, state);
+                shown++;
+            }
+            closedir(dir);
+        }
+    }
+    return NULL;
+}
+
 void chm_session_note(const char *fmt, ...)
 {
     va_list ap;
@@ -804,7 +873,15 @@ int chm_session_run(chm_session *s, int argc, char **argv)
     }
     chm_tls_prepare(s);
     chm_session_note("run: entering guest entry point argv=%p argc=%d", (void *)argv, argc);
+    g_watchdog_run = 1;
+    chm_session_touch();
+    {
+        pthread_t watchdog;
+        pthread_create(&watchdog, NULL, session_watchdog, s);
+        pthread_detach(watchdog);
+    }
     s->exit_code = chm_session_execute(s, &s->images[0], argc, argv);
+    g_watchdog_run = 0;
     chm_session_note("run: entry returned %d", s->exit_code);
     chm_objc_dump_trace(s);
     return s->exit_code;
