@@ -878,12 +878,9 @@ int chm_session_run(chm_session *s, int argc, char **argv)
 {
     if (!s || !s->prepared || !s->images[0].executable)
         return -1;
-    if (!setup_env()) {
-        chm_session_log(s, "sandbox: could not prepare application directories: %s", strerror(errno));
-        return -1;
-    }
-    chm_tls_prepare(s);
-    chm_session_note("run: entering guest entry point argv=%p argc=%d", (void *)argv, argc);
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_INFO, "ChimeraWatch", "session run enter");
+#endif
     g_watchdog_run = 1;
     chm_session_touch();
     {
@@ -891,6 +888,12 @@ int chm_session_run(chm_session *s, int argc, char **argv)
         pthread_create(&watchdog, NULL, session_watchdog, s);
         pthread_detach(watchdog);
     }
+    if (!setup_env()) {
+        chm_session_log(s, "sandbox: could not prepare application directories: %s", strerror(errno));
+        return -1;
+    }
+    chm_tls_prepare(s);
+    chm_session_note("run: entering guest entry point argv=%p argc=%d", (void *)argv, argc);
     s->exit_code = chm_session_execute(s, &s->images[0], argc, argv);
     g_watchdog_run = 0;
     chm_session_note("run: entry returned %d", s->exit_code);
