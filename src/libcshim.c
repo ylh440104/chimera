@@ -882,7 +882,11 @@ static int chm_small_pointer(const void *pointer)
 {
     uintptr_t address = (uintptr_t)pointer;
 
-    return address && address < UINT64_C(0x10000);
+    /* Guest never allocates below the first image (0x100000000), and every
+       real object is at least 8-byte aligned.  Anything below 4 GiB is either
+       a small integer the guest passed by mistake or an unaligned value; both
+       must never reach libc. */
+    return address && (address < UINT64_C(0x40000000) || (address & 7u));
 }
 
 static void chm_log_bad_pointer(const char *what, const void *destination, uintptr_t extra,
