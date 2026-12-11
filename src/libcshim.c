@@ -928,89 +928,66 @@ static char *safe_strcpy(char *d, const char *s)
    the common ones).  A guest that passes an integer where a pointer belongs
    then faults inside bionic instead of inside our shim, which hides the real
    caller.  Capture the fault, record the guest LR, and skip the store. */
-static __thread int g_mem_guard_depth;
-static __thread sigjmp_buf g_mem_guard_jump;
-
-static void mem_guard_handler(int sig, siginfo_t *info, void *ctx)
+/* Guest code reaches the host C library through our exported memcpy/memmove/
+   memset as well as through its own stubs.  When the guest hands us an integer
+   where a pointer belongs the process used to die inside bionic, hiding the
+   caller.  Validate the range up front and record it instead.  Validating is
+   preferable to an in-process fault handler: installing one here would replace
+   the session-wide trap handler that the rest of the emulator relies on. */
+static int mem_range_bogus(const void *p, size_t n)
 {
-    (void)sig;
-    (void)info;
-    (void)ctx;
-    if (g_mem_guard_depth > 0)
-        siglongjmp(g_mem_guard_jump, 1);
-    signal(SIGSEGV, SIG_DFL);
-    signal(SIGBUS, SIG_DFL);
-    raise(SIGSEGV);
-}
+    uintptr_t address = (uintptr_t)p;
+    uintptr_t end;
 
-static void mem_guard_install(void)
-{
-    static int installed;
-    if (installed)
-        return;
-    installed = 1;
-    struct sigaction sa;
-    memset(&sa, 0, sizeof(sa));
-    sa.sa_sigaction = mem_guard_handler;
-    sa.sa_flags = SA_SIGINFO | SA_NODEFER;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGSEGV, &sa, NULL);
-    sigaction(SIGBUS, &sa, NULL);
-}
-
-static int mem_guard_begin(void)
-{
-    mem_guard_install();
-    g_mem_guard_depth++;
-    return sigsetjmp(g_mem_guard_jump, 1);
-}
-
-static void mem_guard_end(void)
-{
-    if (g_mem_guard_depth > 0)
-        g_mem_guard_depth--;
+    if (!address)
+        return 1;
+    if ((address & 7u) && n >= 8)
+        return 1;
+    end = address + n;
+    if (end < address)
+        return 1; /* overflow */
+    return 0;
 }
 
 static void *guarded_memmove(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)
         return d;
-    if (mem_guard_begin()) {
-        mem_guard_end();
-        chm_log_bad_pointer("memmove(hw)", d, n, s);
+    if (mem_range_bogus(d, n)) {
+        chm_log_bad_pointer("memmove", d, n, s);
         return d;
     }
-    memmove(d, s, n);
-    mem_guard_end();
-    return d;
+    if (mem_range_bogus(s, n)) {
+        chm_log_bad_pointer("memmove source", s, n, d);
+        return d;
+    }
+    return memmove(d, s, n);
 }
 
 static void *guarded_memcpy(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)
         return d;
-    if (mem_guard_begin()) {
-        mem_guard_end();
-        chm_log_bad_pointer("memcpy(hw)", d, n, s);
+    if (mem_range_bogus(d, n)) {
+        chm_log_bad_pointer("memcpy", d, n, s);
         return d;
     }
-    memcpy(d, s, n);
-    mem_guard_end();
-    return d;
+    if (mem_range_bogus(s, n)) {
+        chm_log_bad_pointer("memcpy source", s, n, d);
+        return d;
+    }
+    return memcpy(d, s, n);
 }
 
 static void *guarded_memset(void *d, int c, size_t n)
 {
     if (!d || !n)
         return d;
-    if (mem_guard_begin()) {
-        mem_guard_end();
-        chm_log_bad_pointer("memset(hw)", d, n, NULL);
+    if (mem_range_bogus(d, n)) {
+        chm_log_bad_pointer("memset", d, n, NULL);
         return d;
     }
-    memset(d, c, n);
-    mem_guard_end();
-    return d;
+    return memset(d, c, n);
 }
 
 static void *safe_memcpy(void *d, const void *s, size_t n)
