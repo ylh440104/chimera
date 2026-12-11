@@ -184,7 +184,7 @@ static int chm_bind_symbol_is_code(const char *name)
     /* Class and metaclass references are data objects, never code. */
     if (strstr(name, "OBJC_CLASS_$_" ) || strstr(name, "OBJC_METACLASS_$_"))
         return 0;
-    if (strstr(name, "ClassReference") || name[0] == '_' && name[1] == 'k')
+    if (strstr(name, "ClassReference") || (name[0] == '_' && name[1] == 'k'))
         return 0;
     for (i = 0; prefixes[i]; i++)
         if (!strncmp(name, prefixes[i], strlen(prefixes[i])))
