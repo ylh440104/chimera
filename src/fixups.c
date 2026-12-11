@@ -171,6 +171,16 @@ static int chm_host_exec(uint64_t addr)
     return exec;
 }
 
+static int chm_bind_target_exec(uint64_t addr)
+{
+    /* Guest images live far below the host libraries. */
+    if (addr < 0x10000ULL)
+        return 0;
+    if (addr >= 0x6000000000ULL)
+        return chm_host_exec(addr);
+    return 1; /* inside a guest image: our loader only maps code as exec */
+}
+
 static int chm_bind_watch(uint64_t value)
 {
     /* Only sniff host mappings; guest images live far below. */
@@ -204,6 +214,13 @@ static int bind_one(chm_image *img, chm_bind_state *s, int mode)
     if (found) {
         if (add_signed(img, value, s->addend, &value))
             return -1;
+        if (!chm_bind_target_exec(value)) {
+            CHM_BIND_LOG("%s -> 0x%llx not executable (seg %u off 0x%llx), bound null",
+                         s->symbol, (unsigned long long)value,
+                         (unsigned)s->segment, (unsigned long long)s->offset);
+            value = 0;
+            found = 0;
+        }
         if (strstr(s->symbol, "cxa") || strstr(s->symbol, "throw") ||
             strstr(s->symbol, "exception")) {
             CHM_BIND_LOG("bind %s = 0x%llx seg=%u off=0x%llx found=%d",
