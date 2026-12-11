@@ -718,7 +718,22 @@ static void chm_tls_prepare(chm_session *s)
     uintptr_t tp = darwin_thread_pointer() & ~(uintptr_t)0x3fff;
     size_t span = 1u << 20;
     if (!tp) {
-        if (s) chm_session_log(s, "tls: no Darwin thread pointer available");
+        /* Android sets tpidrro_el0 to zero; guest code still reads it for
+           local-exec thread locals.  Reserve a private block and point the
+           register at it so those reads land on writable memory instead of
+           faulting, then report it once. */
+        void *anon = mmap(NULL, span, PROT_READ | PROT_WRITE,
+                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (anon == MAP_FAILED) {
+            if (s) chm_session_log(s, "tls: anonymous fallback failed: %s", strerror(errno));
+            return;
+        }
+        tp = (uintptr_t)anon;
+#if defined(__aarch64__)
+        __asm__ volatile("msr tpidrro_el0, %0" : : "r"(tp));
+#endif
+        if (s) chm_session_log(s, "tls: installed guest thread pointer at 0x%llx",
+                               (unsigned long long)tp);
         return;
     }
     void *area = mmap((void *)tp, span, PROT_READ | PROT_WRITE,
