@@ -131,6 +131,16 @@ JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_report(JNIEnv *env, jclass
                 out[used] = 0;
         }
     }
+    {
+        size_t len = strlen(out), off = 0;
+        while (off < len) {
+            size_t chunk = len - off;
+            if (chunk > 900)
+                chunk = 900;
+            __android_log_print(ANDROID_LOG_INFO, "ChimeraReport", "%.*s", (int)chunk, out + off);
+            off += chunk;
+        }
+    }
     return (*env)->NewStringUTF(env, out);
 }
 
