@@ -348,6 +348,29 @@ static void log_bad_receiver(const char *sel, void *object)
                     (unsigned long long)value, sel ? sel : "?", preview, (unsigned long long)chm_trap_lr());
 }
 
+/* Tencent's MSDK performs network/attribution work during launch and dereferences
+   configuration that only exists in a real iOS account environment.  Unity does
+   not need it to render; keep the lifecycle object alive but skip the work. */
+static void *msdk_lifecycle_stub(void *self, const char *sel)
+{
+    if (g_active_session)
+        chm_session_log(g_active_session, "msdk: skipping %s", sel ? sel : "?");
+    if (sel && !strcmp(sel, "sharedInstance"))
+        return chm_foundation_alloc_obj("MSDKLifeCycle", 0);
+    return self;
+}
+
+static int msdk_override(const char *cls, const char *sel, void **out)
+{
+    if (!cls || !sel)
+        return 0;
+    if (!strcmp(cls, "MSDKLifeCycle")) {
+        *out = (void *)msdk_lifecycle_stub;
+        return 1;
+    }
+    return 0;
+}
+
 static void *resolve_imp(void *self, const char *sel, int report)
 {
     chm_objc_class *c;
@@ -374,6 +397,13 @@ static void *resolve_imp(void *self, const char *sel, int report)
     if (!c) {
         trace_msg("nil-isa", sel, NULL);
         return NULL;
+    }
+    {
+        void *override = NULL;
+        if (msdk_override(origin, sel, &override)) {
+            trace_msg(origin, sel, override);
+            return override;
+        }
     }
     while (c && depth < 64) {
         if (((uintptr_t)c & 7u) || !chm_page_readable(c)) {
