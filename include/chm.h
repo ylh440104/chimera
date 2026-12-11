@@ -217,6 +217,8 @@ typedef struct {
     uint64_t size;
     uint32_t offset;
     uint32_t flags;
+    uint32_t reserved1;
+    uint32_t reserved2;
 } chm_section;
 
 typedef struct {

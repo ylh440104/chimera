@@ -106,6 +106,8 @@ static int parse_segment(chm_image *img, const uint8_t *p, uint32_t size)
         dst->size = sec.size;
         dst->offset = sec.offset;
         dst->flags = sec.flags;
+        dst->reserved1 = sec.reserved1;
+        dst->reserved2 = sec.reserved2;
     }
     if (!strcmp(s->name, "__PAGEZERO")) {
         if (sc.filesize || sc.initprot || sc.vmaddr)

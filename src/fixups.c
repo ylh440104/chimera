@@ -270,6 +270,80 @@ static int bind_one(chm_image *img, chm_bind_state *s, int mode)
     return 0;
 }
 
+
+struct chm_dysymtab_local {
+    uint32_t cmd, cmdsize;
+    uint32_t ilocalsym, nlocalsym, iextdefsym, nextdefsym, iundefsym, nundefsym;
+    uint32_t tocoff, ntoc, modtaboff, nmodtab, extrefsymoff, nextrefsyms;
+    uint32_t indirectsymoff, nindirectsyms, extreloff, nextrel, locreloff, nlocrel;
+};
+
+/* dyld_info only lists the symbols it thinks need binding; some slots in the
+   lazy pointer sections are reached through __stub_helper at run time instead.
+   Resolve them eagerly from the indirect symbol table so a missing binder can
+   never leave a NULL function pointer behind. */
+static int bind_lazy_pointers(chm_image *img)
+{
+    const uint8_t *file = (const uint8_t *)img->file;
+    const struct chm_mach_header *hdr = img->hdr;
+    const struct chm_load_command *lc;
+    const struct chm_dysymtab_local *dysym = NULL;
+    uint32_t i, k;
+    if (!file || !hdr)
+        return 0;
+    lc = (const struct chm_load_command *)(file + sizeof(*hdr));
+    for (i = 0; i < hdr->ncmds; i++) {
+        if (lc->cmd == 0xb)
+            dysym = (const struct chm_dysymtab_local *)lc;
+        lc = (const struct chm_load_command *)((const uint8_t *)lc + lc->cmdsize);
+    }
+    if (!dysym || !dysym->nindirectsyms || dysym->indirectsymoff >= img->filesize)
+        return 0;
+    if (dysym->indirectsymoff + dysym->nindirectsyms * 4 > img->filesize)
+        return 0;
+    const uint32_t *indirect = (const uint32_t *)(file + dysym->indirectsymoff);
+    for (i = 0; i < img->nsegs; i++) {
+        chm_segment *seg = &img->segs[i];
+        for (k = 0; k < seg->nsects; k++) {
+            chm_section *sec = &seg->sects[k];
+            uint32_t type = sec->flags & 0xffu;
+            uint32_t count, j;
+            if (type != 6 && type != 7)
+                continue; /* S_NON_LAZY_SYMBOL_POINTERS / S_LAZY_SYMBOL_POINTERS */
+            if (sec->reserved1 >= dysym->nindirectsyms)
+                continue;
+            count = (uint32_t)(sec->size / sizeof(void *));
+            if (sec->reserved1 + count > dysym->nindirectsyms)
+                count = dysym->nindirectsyms - sec->reserved1;
+            for (j = 0; j < count; j++) {
+                uint32_t sym_index = indirect[sec->reserved1 + j];
+                uint64_t *slot_value;
+                uint64_t value = 0;
+                int found;
+                if (sym_index & 0xc0000000u)
+                    continue; /* INDIRECT_SYMBOL_LOCAL / ABS */
+                if (sym_index >= img->nsyms)
+                    continue;
+                const chm_symbol *sym = &img->syms[sym_index];
+                if (!sym->name[0] || (sym->type & 0xe0) || (sym->type & 0x0e) != 0x0e)
+                    continue;
+                slot_value = (uint64_t *)(uintptr_t)(sec->addr + img->slide + j * sizeof(void *));
+                if (!img->resolver)
+                    continue;
+                found = img->resolver(img, sym->desc & 0xffu, sym->name, false, &value,
+                                      img->resolver_context);
+                if (found > 0 && value) {
+                    *slot_value = value;
+                    img->nfixup_bind++;
+                } else if (*slot_value == 0) {
+                    img->nfixup_missing++;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
 static int bind_stream(chm_image *img, uint32_t off, uint32_t size, int mode)
 {
     if (!size)
@@ -616,7 +690,8 @@ int chm_apply_fixups(chm_image *img)
     if (rebase_stream(img, di->rebase_off, di->rebase_size) ||
         bind_stream(img, di->bind_off, di->bind_size, 0) ||
         bind_stream(img, di->weak_bind_off, di->weak_bind_size, 2) ||
-        bind_stream(img, di->lazy_bind_off, di->lazy_bind_size, 1))
+        bind_stream(img, di->lazy_bind_off, di->lazy_bind_size, 1) ||
+        bind_lazy_pointers(img))
         return -1;
     return 0;
 }
