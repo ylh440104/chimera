@@ -237,6 +237,9 @@ static void trace_msg(const char *cls, const char *sel, void *imp)
     snprintf(e->cls, sizeof(e->cls), "%s", cls ? cls : "?");
     snprintf(e->sel, sizeof(e->sel), "%s", sel ? sel : "?");
     e->imp = imp;
+    if (g_trace_total < 400 && g_active_session)
+        chm_session_log(g_active_session, "msg %s %s -> %p",
+                        cls ? cls : "?", sel ? sel : "?", imp);
     g_trace_pos++;
     g_trace_total++;
 }
