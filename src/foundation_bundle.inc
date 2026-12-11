@@ -93,6 +93,54 @@ static int bundle_load(void *self, const char *sel)
     chm_session_log(session, "bundle: loaded %s", path);
     return 1;
 }
+/* Unity games reach their own code through
+   +[UnityFramework getInstance] and -[UnityFramework runUIApplicationMainWithArgc:argv:].
+   Both live in the UnityFramework image itself, so resolving them by name after
+   the bundle has been loaded is enough to start the engine. */
+static void *unityframework_entry(void)
+{
+    chm_session *session = chm_foundation_session();
+    const char *symbols[] = {
+        "_OBJC_CLASS_$_UnityFramework",
+        "_OBJC_METACLASS_$_UnityFramework"
+    };
+    int i;
+    for (i = 0; i < 2; i++) {
+        void *value = chm_frameworks_lookup(symbols[i]);
+        if (value)
+            return value;
+    }
+    if (session)
+        chm_session_log(session, "unity: UnityFramework class not visible to the resolver");
+    return NULL;
+}
+
+static void *unityframework_get_instance(void *cls, const char *sel)
+{
+    void *target = unityframework_entry();
+    (void)cls;
+    (void)sel;
+    if (!target)
+        return NULL;
+    return chm_objc_new_object("UnityFramework");
+}
+
+static void unityframework_run_ui(void *self, const char *sel, long argc, void *argv)
+{
+    chm_session *session = chm_foundation_session();
+    (void)self;
+    (void)sel;
+    if (session)
+        chm_session_log(session, "unity: runUIApplicationMain argc=%ld argv=%p", argc, argv);
+}
+
+static void *unityframework_app_controller(void *self, const char *sel)
+{
+    (void)self;
+    (void)sel;
+    return chm_objc_new_object("UnityAppController");
+}
+
 static void *bundle_principal_class(void *self, const char *sel)
 {
     void *info = bundle_metadata(self);
