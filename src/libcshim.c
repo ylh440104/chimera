@@ -7,6 +7,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <signal.h>
+#include <setjmp.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -921,6 +922,97 @@ static char *safe_strcpy(char *d, const char *s)
     return strcpy(d, s);
 }
 
+
+/* The host C library's own entry points are reachable from guest code when a
+   `bl` lands on the PLT stub of a symbol we export (memcpy/memmove/memset are
+   the common ones).  A guest that passes an integer where a pointer belongs
+   then faults inside bionic instead of inside our shim, which hides the real
+   caller.  Capture the fault, record the guest LR, and skip the store. */
+static __thread int g_mem_guard_depth;
+static __thread sigjmp_buf g_mem_guard_jump;
+
+static void mem_guard_handler(int sig, siginfo_t *info, void *ctx)
+{
+    (void)sig;
+    (void)info;
+    (void)ctx;
+    if (g_mem_guard_depth > 0)
+        siglongjmp(g_mem_guard_jump, 1);
+    signal(SIGSEGV, SIG_DFL);
+    signal(SIGBUS, SIG_DFL);
+    raise(SIGSEGV);
+}
+
+static void mem_guard_install(void)
+{
+    static int installed;
+    if (installed)
+        return;
+    installed = 1;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = mem_guard_handler;
+    sa.sa_flags = SA_SIGINFO | SA_NODEFER;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGBUS, &sa, NULL);
+}
+
+static int mem_guard_begin(void)
+{
+    mem_guard_install();
+    g_mem_guard_depth++;
+    return sigsetjmp(g_mem_guard_jump, 1);
+}
+
+static void mem_guard_end(void)
+{
+    if (g_mem_guard_depth > 0)
+        g_mem_guard_depth--;
+}
+
+static void *guarded_memmove(void *d, const void *s, size_t n)
+{
+    if (!d || !s || !n)
+        return d;
+    if (mem_guard_begin()) {
+        mem_guard_end();
+        chm_log_bad_pointer("memmove(hw)", d, n, s);
+        return d;
+    }
+    memmove(d, s, n);
+    mem_guard_end();
+    return d;
+}
+
+static void *guarded_memcpy(void *d, const void *s, size_t n)
+{
+    if (!d || !s || !n)
+        return d;
+    if (mem_guard_begin()) {
+        mem_guard_end();
+        chm_log_bad_pointer("memcpy(hw)", d, n, s);
+        return d;
+    }
+    memcpy(d, s, n);
+    mem_guard_end();
+    return d;
+}
+
+static void *guarded_memset(void *d, int c, size_t n)
+{
+    if (!d || !n)
+        return d;
+    if (mem_guard_begin()) {
+        mem_guard_end();
+        chm_log_bad_pointer("memset(hw)", d, n, NULL);
+        return d;
+    }
+    memset(d, c, n);
+    mem_guard_end();
+    return d;
+}
+
 static void *safe_memcpy(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)
@@ -933,7 +1025,7 @@ static void *safe_memcpy(void *d, const void *s, size_t n)
         chm_log_bad_pointer("memcpy source", s, n, d);
         return d;
     }
-    return memcpy(d, s, n);
+    return guarded_memcpy(d, s, n);
 }
 
 static void *safe_memmove(void *d, const void *s, size_t n)
@@ -948,7 +1040,7 @@ static void *safe_memmove(void *d, const void *s, size_t n)
         chm_log_bad_pointer("memmove source", s, n, d);
         return d;
     }
-    return memmove(d, s, n);
+    return guarded_memmove(d, s, n);
 }
 
 static void *safe_memset(void *d, int c, size_t n)
@@ -959,7 +1051,7 @@ static void *safe_memset(void *d, int c, size_t n)
         chm_log_bad_pointer("memset", d, n, NULL);
         return d;
     }
-    return memset(d, c, n);
+    return guarded_memset(d, c, n);
 }
 
 static char *safe_basename(char *p)
