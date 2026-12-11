@@ -315,6 +315,9 @@ static void group_notify(void *g, void *q, void *b) { queue_put(q, b, NULL, NULL
 size_t chm_dispatch_pump(chm_session *session)
 {
     if (session && session != queue_session) return 0;
+    if (!chm_guest_trylock())
+        return 0; /* a guest thread owns the gate; do not block the caller */
+    chm_guest_unlock();
     start_workers();
     queue_object *previous_queue = current_queue;
     current_queue = &main_queue;
