@@ -81,10 +81,21 @@ static int bundle_load(void *self, const char *sel)
     chm_session *session = chm_foundation_session();
     char *path;
     (void)sel;
+    if (session)
+        chm_session_log(session, "bundle: load called for %s", bundle_directory(self));
     if (bundle_is_loaded(self, NULL)) return 1;
     path = bundle_executable(self);
-    if (!path || !session) return 0;
-    chm_session_log(session, "bundle: loading %s", path);
+    if (!path) {
+        return 0;
+    }
+    if (!session) {
+        /* The bundle machinery can be reached before the session pointer is
+           wired into the Foundation layer; recover it from the active session
+           rather than silently refusing to load the framework. */
+        session = chm_foundation_session();
+    }
+    if (session)
+        chm_session_log(session, "bundle: loading %s", path);
     if (chm_session_load_image(session, path) < 0) {
         chm_session_log(session, "bundle: load %s failed", path);
         return 0;
