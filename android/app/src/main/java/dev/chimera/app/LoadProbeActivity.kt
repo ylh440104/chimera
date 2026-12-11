@@ -61,6 +61,14 @@ class LoadProbeActivity : AppCompatActivity() {
                     append("run start")
                     val result = Native.run()
                     append("run: $result")
+                    // The guest entry point only runs initialisers and returns;
+                    // the app then lives on threads started by the UI, so pump
+                    // the emulator's queues and watch what still fails.
+                    for (step in 1..12) {
+                        Thread.sleep(2500)
+                        append("pump $step: ${Native.pump()}")
+                        append(Native.report())
+                    }
                 }
                 append(Native.report())
             } catch (e: Throwable) {
