@@ -793,6 +793,7 @@ void chm_session_touch(void)
 static void *session_watchdog(void *arg)
 {
     chm_session *s = arg;
+    (void)s;
     while (g_watchdog_run) {
         struct timespec pause = { 3, 0 };
         nanosleep(&pause, NULL);
