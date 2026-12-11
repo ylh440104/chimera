@@ -364,7 +364,12 @@ static int msdk_override(const char *cls, const char *sel, void **out)
 {
     if (!cls || !sel)
         return 0;
-    if (!strcmp(cls, "MSDKLifeCycle")) {
+    /* Analytics/push SDKs only add networking and attribution.  They are not
+       required to render a single-player title, and their C++ internals
+       dereference live-account state we cannot provide.  Neutralise their
+       Objective-C entry points. */
+    if (!strncmp(cls, "MSDK", 4) || !strncmp(cls, "TGP", 3) ||
+        !strncmp(cls, "TPNS", 4) || !strncmp(cls, "XGTPNS", 6)) {
         *out = (void *)msdk_lifecycle_stub;
         return 1;
     }
