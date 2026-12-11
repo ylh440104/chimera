@@ -376,6 +376,15 @@ static int msdk_override(const char *cls, const char *sel, void **out)
     return 0;
 }
 
+static void *chm_missing_imp(void *self, const char *sel)
+{
+    if (g_active_session)
+        chm_session_log(g_active_session, "missing imp: %c[%s %s]",
+                        '+',
+                        class_name_of((chm_objc_class *)self), sel ? sel : "?");
+    return NULL;
+}
+
 static void *resolve_imp(void *self, const char *sel, int report)
 {
     chm_objc_class *c;
@@ -456,9 +465,25 @@ static void *resolve_imp(void *self, const char *sel, int report)
         if (!fallback)
             fallback = chm_foundation_lookup_method(lookup_class, sel);
     }
+    if (!fallback && report) {
+        /* A guest class asked for a selector we never registered.  Returning
+           NULL makes callers that cache IMPs branch to address zero, which
+           kills the whole launch.  Hand back a stub that logs and yields nil
+           so the surrounding Objective-C code can continue. */
+        int guest = 0;
+        for (int i = 0; g_active_session && i < g_active_session->class_count; ++i)
+            if (g_active_session->classes[i].cls == (void *)c ||
+                g_active_session->classes[i].meta == (void *)c) {
+                guest = 1;
+                break;
+            }
+        if (guest) {
+            chm_session_log(g_active_session, "selector miss: %c[%s %s] (stubbed)",
+                            class_receiver(self) ? '+' : '-', origin, sel);
+            fallback = (void *)chm_missing_imp;
+        }
+    }
     trace_msg(origin, sel, fallback);
-    if (!fallback && report && g_active_session)
-        chm_session_log(g_active_session, "selector miss: %c[%s %s]", class_receiver(self) ? '+' : '-', origin, sel);
     return fallback;
 }
 
