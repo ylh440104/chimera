@@ -925,6 +925,10 @@ static void *safe_memcpy(void *d, const void *s, size_t n)
         chm_log_bad_pointer("memcpy", d, n, s);
         return d;
     }
+    if (chm_small_pointer(s)) {
+        chm_log_bad_pointer("memcpy source", s, n, d);
+        return d;
+    }
     return memcpy(d, s, n);
 }
 
@@ -932,6 +936,14 @@ static void *safe_memmove(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)
         return d;
+    if (chm_small_pointer(d)) {
+        chm_log_bad_pointer("memmove", d, n, s);
+        return d;
+    }
+    if (chm_small_pointer(s)) {
+        chm_log_bad_pointer("memmove source", s, n, d);
+        return d;
+    }
     return memmove(d, s, n);
 }
 
@@ -939,6 +951,10 @@ static void *safe_memset(void *d, int c, size_t n)
 {
     if (!d || !n)
         return d;
+    if (chm_small_pointer(d)) {
+        chm_log_bad_pointer("memset", d, n, NULL);
+        return d;
+    }
     return memset(d, c, n);
 }
 
