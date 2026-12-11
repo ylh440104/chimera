@@ -498,7 +498,13 @@ static int chm_cond_timedwait_relative(pthread_cond_t *cond, pthread_mutex_t *mu
                                        const struct timespec *relative)
 {
     struct timespec absolute;
-    if (!relative) return pthread_cond_wait(cond, mutex);
+    int rc;
+    unsigned depth = chm_guest_suspend();
+    if (!relative) {
+        rc = pthread_cond_wait(cond, mutex);
+        chm_guest_resume(depth);
+        return rc;
+    }
     clock_gettime(CLOCK_REALTIME, &absolute);
     absolute.tv_sec += relative->tv_sec;
     absolute.tv_nsec += relative->tv_nsec;
@@ -506,7 +512,9 @@ static int chm_cond_timedwait_relative(pthread_cond_t *cond, pthread_mutex_t *mu
         absolute.tv_sec += 1;
         absolute.tv_nsec -= 1000000000L;
     }
-    return pthread_cond_timedwait(cond, mutex, &absolute);
+    rc = pthread_cond_timedwait(cond, mutex, &absolute);
+    chm_guest_resume(depth);
+    return rc;
 }
 
 static uint64_t chm_absolute_time(void)
