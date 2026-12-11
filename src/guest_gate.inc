@@ -26,6 +26,13 @@ void chm_guest_lock(void)
     guest_depth++;
 }
 
+int chm_guest_trylock(void)
+{
+    if (guest_depth) { guest_depth++; return 1; }
+    if (pthread_mutex_trylock(&guest_gate) == 0) { guest_depth = 1; return 1; }
+    return 0;
+}
+
 void chm_guest_unlock(void)
 {
     if (!guest_depth) return;

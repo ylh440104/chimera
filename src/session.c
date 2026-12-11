@@ -845,7 +845,9 @@ int chm_session_symbolize(chm_session *s, uint64_t address, char *out, size_t ca
 void chm_session_report(chm_session *s, char *out, size_t cap)
 {
     if (!s || !out || !cap) return;
-    chm_guest_lock();
+    /* Reporting must never deadlock the UI thread if the guest still holds
+       the gate; read the buffer unlocked in that case. */
+    int locked = chm_guest_trylock();
     out[0] = 0;
     snprintf(out, cap, "%s%s%s", s->fault[0] ? s->fault : "", s->fault[0] ? "\n" : "", s->log_buf ? s->log_buf : "");
     if (s->missing_count > 0) {
