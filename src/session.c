@@ -1,4 +1,5 @@
 #include "chm_session.h"
+int chm_guest_trylock(void);
 #include "chm_runtime.h"
 #include "chm_format.h"
 
@@ -860,5 +861,6 @@ void chm_session_report(chm_session *s, char *out, size_t cap)
         used = strlen(out);
         snprintf(out + used, cap - used, "\n");
     }
-    chm_guest_unlock();
+    if (locked)
+        chm_guest_unlock();
 }
