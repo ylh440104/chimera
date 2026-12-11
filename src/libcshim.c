@@ -926,7 +926,7 @@ static int chm_small_pointer(const void *pointer)
        real object is at least 8-byte aligned.  Anything below 4 GiB is either
        a small integer the guest passed by mistake or an unaligned value; both
        must never reach libc. */
-    return address && (address < UINT64_C(0x40000000) || (address & 7u));
+    return address && address < UINT64_C(0x40000000);
 }
 
 static void chm_log_bad_pointer(const char *what, const void *destination, uintptr_t extra,
@@ -980,8 +980,7 @@ static int mem_range_bogus(const void *p, size_t n)
 
     if (!address)
         return 1;
-    if ((address & 7u) && n >= 8)
-        return 1;
+
     end = address + n;
     if (end < address)
         return 1; /* overflow */

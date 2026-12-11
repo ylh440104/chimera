@@ -964,6 +964,17 @@ static long o_compare(void *self, const char *sel, void *other)
     return (value > 0) - (value < 0);
 }
 
+static signed char o_true2(void *self, const char *sel, void *arg)
+{
+    (void)self; (void)sel; (void)arg;
+    return 1;
+}
+
+static void o_noop0(void *self, const char *sel)
+{
+    (void)self; (void)sel;
+}
+
 static void o_noop1(void *self, const char *sel, void *arg)
 {
     (void)self; (void)sel; (void)arg;
@@ -2595,6 +2606,9 @@ static const struct {
     { "respondsToSelector:", (void *)o_responds },
     { "methodSignatureForSelector:", (void *)o_nil2 },
     { "setName:", (void *)o_noop1 },
+    { "isGeneratingDeviceOrientationNotifications", (void *)o_true2 },
+    { "beginGeneratingDeviceOrientationNotifications", (void *)o_noop0 },
+    { "endGeneratingDeviceOrientationNotifications", (void *)o_noop0 },
     { "initWithObjects:", (void *)o_self },
     { "initWithObjects:forKeys:", (void *)o_self },
     { "initWithObjects:count:", (void *)o_self },
