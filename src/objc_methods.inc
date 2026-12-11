@@ -134,6 +134,8 @@ static void index_class_methods(chm_session *s, chm_image *img, chm_objc_class *
     index_method_list(s, img, owner, (uintptr_t)((chm_class_ro *)data)->methods);
 }
 
+static void dump_class_methods(chm_session *s, chm_objc_class *cls, const char *label);
+
 void chm_objc_index_methods(chm_session *s)
 {
     for (int i = 0; i < s->class_count; i++) {
@@ -176,6 +178,24 @@ void chm_objc_index_methods(chm_session *s)
             }
         }
     }
+    {
+        void *uc = chm_objc_session_get_class(s, "UnityAppController");
+        if (uc) dump_class_methods(s, (chm_objc_class *)uc, "UnityAppController");
+    }
+}
+
+static void dump_class_methods(chm_session *s, chm_objc_class *cls, const char *label)
+{
+    int count = 0;
+    if (!s || !cls) return;
+    for (size_t b = 0; b < METHOD_BUCKETS; b++)
+        for (objc_method *m = s->objc_methods->bucket[b]; m; m = m->next)
+            if (m->owner == cls) {
+                if (count < 24)
+                    chm_session_log(s, "methods[%s] %s", label, m->name ? m->name : "?");
+                count++;
+            }
+    chm_session_log(s, "methods[%s] total=%d", label, count);
 }
 
 static objc_method *instance_method(chm_objc_class *cls, const char *sel)
