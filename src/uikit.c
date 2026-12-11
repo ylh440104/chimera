@@ -1381,7 +1381,12 @@ int chm_ui_main(int argc, char **argv, void *principal, void *delegate_name)
     (void)principal;
 
     fprintf(stderr, "[chimera] UIApplicationMain entered\n");
+    if (g_sess)
+        chm_session_log(g_sess, "ui: UIApplicationMain entered argc=%d principal=%p delegate=%p",
+                        argc, principal, delegate_name);
     app = app_shared(NULL, NULL);
+    if (g_sess)
+        chm_session_log(g_sess, "ui: sharedApplication=%p", app);
     dn = delegate_name ? (const char *)chm_objc_send0(delegate_name, "UTF8String") : NULL;
     chm_session_log(g_sess, "ui: UIApplicationMain delegate=%s", dn ? dn : "(nil)");
     if (dn && dn[0]) {
@@ -1399,7 +1404,11 @@ int chm_ui_main(int argc, char **argv, void *principal, void *delegate_name)
         chm_session_log(g_sess, "ui: could not instantiate delegate %s", dn);
         return 1;
     }
+    if (g_sess)
+        chm_session_log(g_sess, "ui: calling scene connect");
     int connected = chm_scene_connect(g_sess, app, delegate);
+    if (g_sess)
+        chm_session_log(g_sess, "ui: scene connect -> %d", connected);
     if (connected < 0) return 1;
     g_running = 1;
     if (!connected) {
