@@ -95,6 +95,7 @@ JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_run(JNIEnv *env, jclass cl
     char out[131072];
 
     (void)cls;
+    __android_log_print(ANDROID_LOG_INFO, "ChimeraJNI", "run enter session=%p", (void *)g_session);
     if (!g_session)
         return (*env)->NewStringUTF(env, "no session");
     if (!g_session->images[0].executable) {
@@ -103,7 +104,10 @@ JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_run(JNIEnv *env, jclass cl
         return (*env)->NewStringUTF(env, out);
     }
     char *argv[] = { g_session->exe_path, NULL };
+    __android_log_print(ANDROID_LOG_INFO, "ChimeraJNI", "run calling session_run prepared=%d exec=%d",
+                        (int)g_session->prepared, (int)g_session->images[0].executable);
     int rc = chm_session_run(g_session, 1, argv);
+    __android_log_print(ANDROID_LOG_INFO, "ChimeraJNI", "run returned %d", rc);
     if (rc == -2)
         snprintf(out, sizeof(out), "trapped: signal %d fault 0x%llx pc 0x%llx lr 0x%llx",
                  chm_trap_signal(), (unsigned long long)chm_trap_fault_addr(),
