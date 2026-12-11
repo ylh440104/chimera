@@ -466,6 +466,9 @@ static void *UIGraphicsGetImageFromCurrentImageContext_impl(void)
 
 static int UIApplicationMain_impl(int argc, char **argv, void *principal, void *delegate)
 {
+    chm_session *session = chm_foundation_session();
+    if (session)
+        chm_session_log(session, "ui: UIApplicationMain impl argc=%d delegate=%p", argc, delegate);
     return chm_ui_main(argc, argv, principal, delegate);
 }
 

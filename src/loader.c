@@ -32,6 +32,7 @@ int chm_run(chm_image *img, int argc, char **argv)
         fprintf(stderr, "chimera: no entry point\n");
         return -1;
     }
+    fprintf(stderr, "chimera: entry %p argc=%d\n", entry, argc);
     fn = (int (*)(int, char **, char **, char **))entry;
     return fn(argc, argv, environ, environ);
 }
