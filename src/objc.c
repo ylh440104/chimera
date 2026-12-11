@@ -764,12 +764,16 @@ void *chm_objc_send0(void *obj, const char *sel)
 void *chm_objc_send1(void *obj, const char *sel, void *a)
 {
     void *(*fn)(void *, const char *, void *);
-
     if (!obj || !sel)
         return NULL;
     fn = (void *(*)(void *, const char *, void *))chm_objc_resolve_imp(obj, sel);
-    if (!fn)
+    if (!fn) {
+        signed char (*pred)(void *, const char *, void *) =
+            (signed char (*)(void *, const char *, void *))chm_objc_find_imp(obj, sel);
+        if (pred)
+            return (void *)(intptr_t)pred(obj, sel, a);
         return NULL;
+    }
     return fn(obj, sel, a);
 }
 
