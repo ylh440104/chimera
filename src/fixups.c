@@ -171,6 +171,27 @@ static int chm_host_exec(uint64_t addr)
     return exec;
 }
 
+static int chm_bind_symbol_is_code(const char *name)
+{
+    static const char *const prefixes[] = {
+        "_class_", "_ivar_", "_method_", "_property_", "_sel_",
+        "_objc_", "_object_", "_protocol_", "_NSGet", "_CF", "_CG",
+        "_UI", "_Audio", "_Sec", "_dispatch_", "_pthread_", NULL
+    };
+    int i;
+    if (!name)
+        return 0;
+    /* Class and metaclass references are data objects, never code. */
+    if (strstr(name, "OBJC_CLASS_$_" ) || strstr(name, "OBJC_METACLASS_$_"))
+        return 0;
+    if (strstr(name, "ClassReference") || name[0] == '_' && name[1] == 'k')
+        return 0;
+    for (i = 0; prefixes[i]; i++)
+        if (!strncmp(name, prefixes[i], strlen(prefixes[i])))
+            return 1;
+    return 0;
+}
+
 static int chm_bind_target_exec(uint64_t addr)
 {
     /* Guest images live far below the host libraries. */
@@ -214,7 +235,7 @@ static int bind_one(chm_image *img, chm_bind_state *s, int mode)
     if (found) {
         if (add_signed(img, value, s->addend, &value))
             return -1;
-        if (!chm_bind_target_exec(value)) {
+        if (chm_bind_symbol_is_code(s->symbol) && !chm_bind_target_exec(value)) {
             CHM_BIND_LOG("%s -> 0x%llx not executable (seg %u off 0x%llx), bound null",
                          s->symbol, (unsigned long long)value,
                          (unsigned)s->segment, (unsigned long long)s->offset);
