@@ -304,6 +304,21 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
        Android libc++ implementation here expects the NDK layout. */
     if (!strncmp(name, "__ZNSt3__1", 10) || !strncmp(name, "__ZSt", 5)) {
         p = chm_frameworks_lookup(name);
+        if (!p) {
+            char mapped[512];
+            size_t out = 0;
+            const char *scan = name + 3;
+            mapped[out++] = '_'; mapped[out++] = 'Z';
+            while (*scan && out + 10 < sizeof(mapped)) {
+                if (!strncmp(scan, "St3__1", 6)) { memcpy(mapped + out, "St6__ndk1", 9); out += 9; scan += 6; }
+                else mapped[out++] = *scan++;
+            }
+            mapped[out] = 0;
+            chm_session_log(s, "cxx lookup %s -> %s", name, mapped);
+            void *h = dlopen("libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
+            if (h) p = dlsym(h, mapped);
+            if (!p) p = dlsym(RTLD_DEFAULT, mapped);
+        }
         if (p) {
             *out = (uint64_t)(uintptr_t)p;
             chm_session_log(s, "cxx override %s -> %p", name, p);
