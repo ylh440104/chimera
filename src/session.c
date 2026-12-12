@@ -5,6 +5,7 @@ int chm_guest_trylock(void);
 void chm_session_touch(void);
 #include "chm_runtime.h"
 #include "chm_format.h"
+static void trace_to_file(const char *text);
 
 #include <dirent.h>
 #include <errno.h>
