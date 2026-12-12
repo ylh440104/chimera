@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 
 class LoadProbeActivity : AppCompatActivity() {
     private lateinit var log: TextView
+    private val probeStarted = java.util.concurrent.atomic.AtomicBoolean(false)
     private val base get() = java.io.File(filesDir, "Payload/Monument2.app").absolutePath
     private fun append(text: String) {
         Log.i("ChimeraProbe", text)
@@ -47,6 +48,7 @@ class LoadProbeActivity : AppCompatActivity() {
     }
 
     private fun probe() {
+        if (!probeStarted.compareAndSet(false, true)) return
         val executable = "$base/Monument2"
         val sandbox = java.io.File(filesDir, "mv2-sandbox")
         append("sandbox ${sandbox.absolutePath} ${sandbox.isDirectory || sandbox.mkdirs()}")
