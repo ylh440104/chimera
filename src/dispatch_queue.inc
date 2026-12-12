@@ -197,7 +197,7 @@ static int queue_put_options(void *queue, void *block, void (*function)(void *),
         if (complete) complete->count++;
         q->jobs[q->count++] = (queue_job){
             .block = copy, .function = function, .context = context, .when = when,
-            .guest_callback = 0,
+            .guest_callback = function != NULL,
             .group = group, .waiter = waiter, .completion_group = completion_group,
             .group_generation = notify ? notify->generation : 0,
             .group_pending = notify && notify->count > 0,
@@ -262,9 +262,9 @@ void chm_dispatch_reset(void)
     chm_guest_unlock();
 }
 static void queue_async(void *q, void *b) { queue_put_options(q, b, NULL, NULL, 0, NULL, NULL, NULL, 0); }
-static void queue_async_f(void *q, void *context, void (*function)(void *)) { queue_put_options(q, NULL, function, context, 0, NULL, NULL, NULL, 1); }
+static void queue_async_f(void *q, void *context, void (*function)(void *)) { queue_put_options(q, NULL, function, context, 0, NULL, NULL, NULL, 0); }
 static void queue_after(uint64_t when, void *q, void *b) { queue_put_options(q, b, NULL, NULL, when, NULL, NULL, NULL, 0); }
-static void queue_after_f(uint64_t when, void *q, void *context, void (*function)(void *)) { queue_put_options(q, NULL, function, context, when, NULL, NULL, NULL, 1); }
+static void queue_after_f(uint64_t when, void *q, void *context, void (*function)(void *)) { queue_put_options(q, NULL, function, context, when, NULL, NULL, NULL, 0); }
 static void queue_sync_common(void *q, void *b, void *context, void (*function)(void *))
 {
     /* A synchronous dispatch from guest code cannot wait on a worker that must
