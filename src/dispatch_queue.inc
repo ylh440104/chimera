@@ -121,6 +121,7 @@ static void finish_job(queue_object *q, queue_job *job, int rc, int background)
 {
     if (rc < 0) queue_session->exit_code = -2;
     if (job->block) {
+        unsigned gate_depth = chm_guest_suspend();
         int release_rc = chm_session_callback(queue_session, release_job_block, job->block);
         chm_guest_resume(gate_depth);
         if (release_rc < 0) queue_session->exit_code = -2;
@@ -152,7 +153,6 @@ static void *queue_worker_main(void *unused)
         pthread_mutex_unlock(&queue_lock);
         if (!selected) break;
         current_queue = selected;
-        unsigned gate_depth = chm_guest_suspend();
         int rc;
         if (job.guest_callback)
             rc = chm_session_callback(queue_session, invoke_job, &job);
