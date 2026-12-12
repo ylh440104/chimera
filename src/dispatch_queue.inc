@@ -17,6 +17,7 @@ typedef struct {
     void *completion_group;
     uint64_t group_generation;
     int group_pending, barrier;
+    int guest_callback;
 } queue_job;
 typedef struct queue_object {
     queue_job jobs[1024];
@@ -101,7 +102,10 @@ static int invoke_job(void *context)
     queue_job *job = context;
     if (chm_dispatch_stopping() || !queue_session || queue_session->exit_code == -2) return 0;
     if (job->function) job->function(job->context);
-    else {
+    else if (job->guest_callback) {
+        struct { void *isa; int flags, reserved; void (*invoke)(void *); } *b = job->block;
+        if (b && b->invoke) b->invoke(b);
+    } else {
         struct { void *isa; int flags, reserved; void (*invoke)(void *); } *b = job->block;
         if (b && b->invoke) b->invoke(b);
     }
@@ -150,7 +154,17 @@ static void *queue_worker_main(void *unused)
         if (!selected) break;
         current_queue = selected;
         unsigned gate_depth = chm_guest_suspend();
-        int rc = chm_session_callback(queue_session, invoke_job, &job);
+        int rc;
+        if (job.guest_callback)
+            rc = chm_session_callback(queue_session, invoke_job, &job);
+        else {
+            if (job.function) job.function(job.context);
+            else {
+                struct { void *isa; int flags, reserved; void (*invoke)(void *); } *b = job.block;
+                if (b && b->invoke) b->invoke(b);
+            }
+            rc = 0;
+        }
         chm_guest_resume(gate_depth);
         current_queue = NULL;
         finish_job(selected, &job, rc, 1);
@@ -185,6 +199,7 @@ static int queue_put_options(void *queue, void *block, void (*function)(void *),
         if (complete) complete->count++;
         q->jobs[q->count++] = (queue_job){
             .block = copy, .function = function, .context = context, .when = when,
+            .guest_callback = 0,
             .group = group, .waiter = waiter, .completion_group = completion_group,
             .group_generation = notify ? notify->generation : 0,
             .group_pending = notify && notify->count > 0,
@@ -254,12 +269,15 @@ static void queue_after(uint64_t when, void *q, void *b) { queue_put(q, b, NULL,
 static void queue_after_f(uint64_t when, void *q, void *context, void (*function)(void *)) { queue_put(q, NULL, function, context, when, NULL, NULL); }
 static void queue_sync_common(void *q, void *b, void *context, void (*function)(void *))
 {
-    if ((!worker_thread && !chm_pthread_worker() && q == &main_queue) || q == current_queue) {
-        queue_job job = {.block = b, .function = function, .context = context};
-        unsigned depth = chm_guest_suspend();
-        int rc = chm_session_callback(queue_session, invoke_job, &job);
-        chm_guest_resume(depth);
-        (void)rc;
+    /* A synchronous dispatch from guest code cannot wait on a worker that must
+       reacquire the serialized guest gate.  Execute the item inline, like
+       libdispatch does for the current serial queue, and avoid ABBA deadlocks. */
+    if (q == &main_queue || q == current_queue || worker_thread || chm_pthread_worker()) {
+        if (function) function(context);
+        else {
+            struct { void *isa; int flags, reserved; void (*invoke)(void *); } *blk = b;
+            if (blk && blk->invoke) blk->invoke(blk);
+        }
         return;
     }
     queue_waiter waiter = {0};
