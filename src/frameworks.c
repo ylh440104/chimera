@@ -1380,8 +1380,13 @@ static void *chm_host_symbol(const char *name)
         }
         mapped[out] = 0;
         static void *cxx_lib;
-        if (!cxx_lib) cxx_lib = dlopen("libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
+        if (!cxx_lib) {
+            cxx_lib = dlopen("libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
+            if (!cxx_lib) cxx_lib = dlopen("/data/app/~~/lib/arm64/libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
+        }
         void *symbol_address = cxx_lib ? dlsym(cxx_lib, mapped) : NULL;
+        if (strstr(name, "basic_string"))
+            fprintf(stderr, "CXXDL %p\n", cxx_lib);
         if (!symbol_address)
             symbol_address = dlsym(RTLD_DEFAULT, mapped);
         if (strstr(name, "basic_string") && symbol_address)
