@@ -418,6 +418,17 @@ static void *resolve_imp(void *self, const char *sel, int report)
             trace_msg(origin, sel, override);
             return override;
         }
+        if (origin && !strncmp(origin, "UnityAppController", 19) &&
+            (!strcmp(sel, "createUnityViewImpl") ||
+             !strcmp(sel, "createViewHierarchyImpl") ||
+             !strcmp(sel, "createViewHierarchy"))) {
+            /* These are Unity's optional private hooks.  Returning a concrete
+               IMP instead of nil makes the launcher take its normal fallback
+               route to createUnityView/createRootViewController. */
+            chm_session_log(g_active_session, "unity: optional %s absent; using no-op hook", sel);
+            trace_msg(origin, sel, (void *)chm_missing_imp);
+            return (void *)chm_missing_imp;
+        }
     }
     while (c && depth < 64) {
         if (((uintptr_t)c & 7u) || !chm_page_readable(c)) {
