@@ -1384,6 +1384,8 @@ static void *chm_host_symbol(const char *name)
         void *symbol_address = cxx_lib ? dlsym(cxx_lib, mapped) : NULL;
         if (!symbol_address)
             symbol_address = dlsym(RTLD_DEFAULT, mapped);
+        if (strstr(name, "basic_string") && symbol_address)
+            fprintf(stderr, "CXXSTRING %s -> %p\n", name, symbol_address);
         if (!symbol_address) symbol_address = dlsym(RTLD_DEFAULT, name + 1);
         if (symbol_address) return symbol_address;
     }
@@ -1423,6 +1425,8 @@ void *chm_frameworks_lookup(const char *name)
         return NULL;
     host = chm_host_symbol(name);
     if (host) return host;
+    if (strstr(name, "basic_string"))
+        fprintf(stderr, "CXXLOOKUP %s unresolved-host\n", name);
     void *foundation = chm_foundation_cf_lookup(name);
     if (foundation) return foundation;
     for (i = 0; g_fw[i].name; i++) {
