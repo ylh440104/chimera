@@ -139,6 +139,10 @@ static void *queue_worker_main(void *unused)
 {
     (void)unused;
     worker_thread = 1;
+    /* Pin a recursive guest-gate level to this native worker.  Nested guest
+       callbacks can then suspend/resume it without dropping the outer level
+       and wedging the Android looper behind a parked worker. */
+    chm_guest_lock();
     for (;;) {
         queue_job job;
         queue_object *selected = NULL;
@@ -165,11 +169,13 @@ static void *queue_worker_main(void *unused)
             }
             rc = 0;
         }
-        chm_guest_resume(gate_depth);
+        if (gate_depth)
+            chm_guest_resume(gate_depth);
         current_queue = NULL;
         finish_job(selected, &job, rc, 1);
     }
     worker_thread = 0;
+    chm_guest_unlock();
     return NULL;
 }
 static void start_workers(void)
