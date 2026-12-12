@@ -939,7 +939,7 @@ static void chm_log_bad_pointer(const char *what, const void *destination, uintp
     chm_session_log(session, "%s on placeholder destination 0x%llx (0x%llx) source %p lr 0x%llx",
                     what, (unsigned long long)(uintptr_t)destination,
                     (unsigned long long)extra, source,
-                    (unsigned long long)(uintptr_t)__builtin_return_address(0));
+                    (unsigned long long)chm_trap_lr());
 }
 
 static char *safe_strcpy(char *d, const char *s)
