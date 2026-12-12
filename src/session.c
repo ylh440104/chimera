@@ -892,8 +892,9 @@ int chm_session_run(chm_session *s, int argc, char **argv)
         chm_session_log(s, "sandbox: could not prepare application directories: %s", strerror(errno));
         return -1;
     }
+    chm_session_note("run: environment ready");
     chm_tls_prepare(s);
-    chm_session_note("run: entering guest entry point argv=%p argc=%d", (void *)argv, argc);
+    chm_session_note("run: tls prepared, about to transfer to guest");
     s->exit_code = chm_session_execute(s, &s->images[0], argc, argv);
     g_watchdog_run = 0;
     chm_session_note("run: entry returned %d", s->exit_code);
