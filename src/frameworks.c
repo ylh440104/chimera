@@ -1331,6 +1331,33 @@ int chm_framework_source_kind(void *type)
     return 0;
 }
 
+typedef void *(*cxx_append_bytes_fn)(void *, const char *, size_t);
+static void *cxx_append_bytes_guard(void *self, const char *bytes, size_t length)
+{
+    static cxx_append_bytes_fn real_append;
+    static int looked;
+    chm_session *session = chm_foundation_session();
+    uintptr_t source = (uintptr_t)bytes;
+    if (!bytes || source < 0x10000u || source < 0x40000000u) {
+        if (session)
+            chm_session_log(session, "cxx string append skipped invalid src=%p len=%zu this=%p",
+                            bytes, length, self);
+        return self;
+    }
+    if (!looked) {
+        looked = 1;
+        void *lib = dlopen("libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
+        if (lib)
+            real_append = (cxx_append_bytes_fn)dlsym(lib,
+                "_ZNSt6__ndk112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6appendEPKcm");
+    }
+    if (!real_append) {
+        if (session) chm_session_log(session, "cxx string append: host implementation missing");
+        return self;
+    }
+    return real_append(self, bytes, length);
+}
+
 static void *chm_host_symbol(const char *name)
 {
     static void *sqlite_lib;
@@ -1338,6 +1365,8 @@ static void *chm_host_symbol(const char *name)
     const char *symbol;
     if (!name || name[0] != '_') return NULL;
     symbol = name + 1;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6appendEPKcm"))
+        return (void *)cxx_append_bytes_guard;
     if (!strcmp(name, "_getprogname")) return (void *)chm_getprogname_impl;
     if (!strcmp(name, "_pthread_atfork")) return (void *)chm_pthread_atfork_impl;
     if (!strcmp(name, "_OBJC_CLASS_$_NSBundle")) return chm_foundation_lookup_class("NSBundle");
