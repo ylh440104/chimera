@@ -1339,9 +1339,17 @@ static void *cxx_append_bytes_guard(void *self, const char *bytes, size_t length
     chm_session *session = chm_foundation_session();
     uintptr_t source = (uintptr_t)bytes;
     if (!bytes || source < 0x10000u || source < 0x40000000u) {
-        if (session)
-            chm_session_log(session, "cxx string append skipped invalid src=%p len=%zu this=%p",
-                            bytes, length, self);
+        if (session) {
+            unsigned long long w0 = 0, w1 = 0, w2 = 0;
+            memcpy(&w0, self, 8);
+            memcpy(&w1, (const char *)self + 8, 8);
+            memcpy(&w2, (const char *)self + 16, 8);
+            chm_session_log(session,
+                            "cxx append invalid src=%p len=%zu this=%p caller=0x%llx words=%llx,%llx,%llx",
+                            bytes, length, self,
+                            (unsigned long long)(uintptr_t)__builtin_return_address(0),
+                            w0, w1, w2);
+        }
         /* The callsite is passing a tagged integer as a C string.  Do not
            hand an unrelated Foundation object to libc++ as an std::string. */
         return self;
