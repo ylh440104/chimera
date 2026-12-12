@@ -1342,7 +1342,7 @@ static void *cxx_append_bytes_guard(void *self, const char *bytes, size_t length
         if (session)
             chm_session_log(session, "cxx string append skipped invalid src=%p len=%zu this=%p",
                             bytes, length, self);
-        return self;
+        bytes = ""; length = 0;
     }
     if (!looked) {
         looked = 1;
