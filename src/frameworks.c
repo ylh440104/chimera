@@ -1342,7 +1342,9 @@ static void *cxx_append_bytes_guard(void *self, const char *bytes, size_t length
         if (session)
             chm_session_log(session, "cxx string append skipped invalid src=%p len=%zu this=%p",
                             bytes, length, self);
-        bytes = ""; length = 0;
+        /* The callsite is passing a tagged integer as a C string.  Do not
+           hand an unrelated Foundation object to libc++ as an std::string. */
+        return self;
     }
     if (!looked) {
         looked = 1;
