@@ -261,10 +261,10 @@ void chm_dispatch_reset(void)
     queue_session = NULL; worker_count = worker_completed = 0;
     chm_guest_unlock();
 }
-static void queue_async(void *q, void *b) { queue_put(q, b, NULL, NULL, 0, NULL, NULL); }
-static void queue_async_f(void *q, void *context, void (*function)(void *)) { queue_put(q, NULL, function, context, 0, NULL, NULL); }
-static void queue_after(uint64_t when, void *q, void *b) { queue_put(q, b, NULL, NULL, when, NULL, NULL); }
-static void queue_after_f(uint64_t when, void *q, void *context, void (*function)(void *)) { queue_put(q, NULL, function, context, when, NULL, NULL); }
+static void queue_async(void *q, void *b) { queue_put_options(q, b, NULL, NULL, 0, NULL, NULL, NULL, 0); }
+static void queue_async_f(void *q, void *context, void (*function)(void *)) { queue_put_options(q, NULL, function, context, 0, NULL, NULL, NULL, 1); }
+static void queue_after(uint64_t when, void *q, void *b) { queue_put_options(q, b, NULL, NULL, when, NULL, NULL, NULL, 0); }
+static void queue_after_f(uint64_t when, void *q, void *context, void (*function)(void *)) { queue_put_options(q, NULL, function, context, when, NULL, NULL, NULL, 1); }
 static void queue_sync_common(void *q, void *b, void *context, void (*function)(void *))
 {
     /* A synchronous dispatch from guest code cannot wait on a worker that must
