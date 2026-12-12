@@ -90,11 +90,32 @@ JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_metalLog(JNIEnv *env, jcla
     (void)cls;
     return (*env)->NewStringUTF(env, chm_metal_demo_log());
 }
+static void run_trace(const char *text)
+{
+    char path[1024];
+    const char *exe = g_session && g_session->exe_path[0] ? g_session->exe_path : NULL;
+    const char *cut;
+    FILE *f;
+    if (!exe)
+        return;
+    cut = strstr(exe, "/Payload/");
+    if (!cut)
+        return;
+    snprintf(path, sizeof(path), "%.*s/trace.log", (int)(cut - exe), exe);
+    f = fopen(path, "a");
+    if (!f)
+        return;
+    fputs(text, f);
+    fputc('\n', f);
+    fclose(f);
+}
+
 JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_run(JNIEnv *env, jclass cls)
 {
     char out[131072];
 
     (void)cls;
+    run_trace("jni: run enter");
     __android_log_print(ANDROID_LOG_INFO, "ChimeraJNI", "run enter session=%p", (void *)g_session);
     if (!g_session)
         return (*env)->NewStringUTF(env, "no session");

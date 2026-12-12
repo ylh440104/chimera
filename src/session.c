@@ -456,6 +456,7 @@ void chm_session_log(chm_session *s, const char *fmt, ...)
     va_start(ap, fmt);
     chm_format(line, sizeof(line), fmt, ap);
     va_end(ap);
+    trace_to_file(line);
 #ifdef __ANDROID__
     __android_log_write(ANDROID_LOG_INFO, "ChimeraProbe", line);
 #endif
@@ -910,7 +911,6 @@ void chm_session_note(const char *fmt, ...)
     g_trail_len += written;
     g_trail[g_trail_len++] = '\n';
     g_trail[g_trail_len] = 0;
-    trace_to_file(fmt ? g_trail + g_trail_len - written - 1 : "");
 }
 
 const char *chm_session_trail(void)
