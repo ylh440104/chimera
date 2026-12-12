@@ -250,7 +250,10 @@ static void queue_sync_common(void *q, void *b, void *context, void (*function)(
 {
     if ((!worker_thread && !chm_pthread_worker() && q == &main_queue) || q == current_queue) {
         queue_job job = {.block = b, .function = function, .context = context};
-        invoke_job(&job);
+        unsigned depth = chm_guest_suspend();
+        int rc = chm_session_callback(queue_session, invoke_job, &job);
+        chm_guest_resume(depth);
+        (void)rc;
         return;
     }
     queue_waiter waiter = {0};
@@ -331,12 +334,9 @@ size_t chm_dispatch_pump(chm_session *session)
         pthread_mutex_unlock(&queue_lock);
         if (!found) break;
         queue_object *previous = current_queue; current_queue = &main_queue;
-        if (!chm_guest_trylock()) {
-            current_queue = previous;
-            break; /* guest gate busy: leave the job for the next pump */
-        }
-        chm_guest_unlock();
+        unsigned depth = chm_guest_suspend();
         int rc = chm_session_callback(queue_session, invoke_job, &job);
+        chm_guest_resume(depth);
         current_queue = previous;
         finish_job(&main_queue, &job, rc, 0);
         runs++;
