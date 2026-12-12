@@ -1386,6 +1386,17 @@ static void *chm_host_symbol(const char *name)
             if (cxx_lib) symbol_address = dlsym(cxx_lib, mapped);
         }
         if (!symbol_address) symbol_address = dlsym(RTLD_DEFAULT, name + 1);
+        if (!symbol_address && !strncmp(name, "__ZNSt3__112basic_string", 25)) {
+            /* Explicit retry of the libc++ ABI spelling shipped in Android.
+               C++ basic_string methods require a real libc++ string object. */
+            static void *cxx_lib_retry;
+            if (!cxx_lib_retry)
+                cxx_lib_retry = dlopen("libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
+            if (cxx_lib_retry)
+                symbol_address = dlsym(cxx_lib_retry, mapped);
+            if (!symbol_address)
+                symbol_address = dlsym(RTLD_DEFAULT, mapped);
+        }
         if (symbol_address) return symbol_address;
     }
     if (!strcmp(name, "__setjmp")) {
