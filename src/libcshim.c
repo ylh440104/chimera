@@ -973,18 +973,26 @@ static char *safe_strcpy(char *d, const char *s)
    caller.  Validate the range up front and record it instead.  Validating is
    preferable to an in-process fault handler: installing one here would replace
    the session-wide trap handler that the rest of the emulator relies on. */
-static int chm_host_page_mapped(const void *pointer);
-static int mem_range_bogus(const void *p, size_t n)
+static int chm_host_page_mapped(const void *pointer)
 {
-    uintptr_t address = (uintptr_t)p;
-    uintptr_t end;
-
-    if (!address)
-        return 1;
-    end = address + n;
-    if (end < address)
-        return 1; /* overflow */
-    return 0;
+    uintptr_t address = (uintptr_t)pointer;
+    if (address < 0x6000000000ULL)
+        return 1; /* guest image/heap: the loader owns these mappings */
+    /* mincore is a residency query and rejects mapped pages that are merely
+       nonresident.  Use the VMA table for the actual address-validity test. */
+    FILE *maps = fopen("/proc/self/maps", "re");
+    if (!maps) return 1;
+    char row[512];
+    int mapped = 0;
+    while (fgets(row, sizeof(row), maps)) {
+        unsigned long lo = 0, hi = 0;
+        if (sscanf(row, "%lx-%lx", &lo, &hi) == 2 && address >= lo && address < hi) {
+            mapped = 1;
+            break;
+        }
+    }
+    fclose(maps);
+    return mapped;
 }
 
 static void *guarded_memmove(void *d, const void *s, size_t n)
