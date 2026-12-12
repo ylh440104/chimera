@@ -14,6 +14,7 @@ void chm_session_touch(void);
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <dlfcn.h>
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif
