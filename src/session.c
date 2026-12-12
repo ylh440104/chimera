@@ -877,6 +877,22 @@ static void *session_watchdog(void *arg)
     return NULL;
 }
 
+static void trace_to_file(const char *text)
+{
+    const char *home = getenv("HOME");
+    char path[600];
+    FILE *f;
+    if (!home || !text)
+        return;
+    snprintf(path, sizeof(path), "%s/../trace.log", home);
+    f = fopen(path, "a");
+    if (!f)
+        return;
+    fputs(text, f);
+    fputc('\n', f);
+    fclose(f);
+}
+
 void chm_session_note(const char *fmt, ...)
 {
     va_list ap;
@@ -894,6 +910,7 @@ void chm_session_note(const char *fmt, ...)
     g_trail_len += written;
     g_trail[g_trail_len++] = '\n';
     g_trail[g_trail_len] = 0;
+    trace_to_file(fmt ? g_trail + g_trail_len - written - 1 : "");
 }
 
 const char *chm_session_trail(void)
