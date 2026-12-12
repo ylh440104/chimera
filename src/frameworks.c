@@ -1385,11 +1385,6 @@ static void *chm_host_symbol(const char *name)
         if (!symbol_address)
             symbol_address = dlsym(RTLD_DEFAULT, mapped);
         if (!symbol_address) symbol_address = dlsym(RTLD_DEFAULT, name + 1);
-        if (!symbol_address) {
-            static void *cxx_lib;
-            if (!cxx_lib) cxx_lib = dlopen("libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
-            if (cxx_lib) symbol_address = dlsym(cxx_lib, mapped);
-        }
         if (symbol_address) return symbol_address;
     }
     if (!strcmp(name, "__setjmp")) {
