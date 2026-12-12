@@ -106,6 +106,7 @@ JNIEXPORT jstring JNICALL Java_dev_chimera_app_Native_run(JNIEnv *env, jclass cl
     char *argv[] = { g_session->exe_path, NULL };
     __android_log_print(ANDROID_LOG_INFO, "ChimeraJNI", "run calling session_run prepared=%d exec=%d",
                         (int)g_session->prepared, (int)g_session->images[0].executable);
+    __android_log_print(ANDROID_LOG_INFO, "ChimeraJNI", "before chm_session_run");
     int rc = chm_session_run(g_session, 1, argv);
     __android_log_print(ANDROID_LOG_INFO, "ChimeraJNI", "run returned %d", rc);
     if (rc == -2)

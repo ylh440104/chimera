@@ -907,6 +907,7 @@ int chm_session_run(chm_session *s, int argc, char **argv)
         return -1;
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_INFO, "ChimeraWatch", "session run enter");
+    chm_session_note("session run enter images=%d exec=%d", s->image_count, s->images[0].executable);
 #endif
     g_watchdog_run = 1;
     chm_session_touch();
