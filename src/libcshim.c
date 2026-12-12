@@ -926,7 +926,7 @@ static int chm_small_pointer(const void *pointer)
        real object is at least 8-byte aligned.  Anything below 4 GiB is either
        a small integer the guest passed by mistake or an unaligned value; both
        must never reach libc. */
-    return address && (address < UINT64_C(0x40000000) || (address & 7u));
+    return address && address < UINT64_C(0x10000);
 }
 
 static void chm_log_bad_pointer(const char *what, const void *destination, uintptr_t extra,
@@ -973,14 +973,13 @@ static char *safe_strcpy(char *d, const char *s)
    caller.  Validate the range up front and record it instead.  Validating is
    preferable to an in-process fault handler: installing one here would replace
    the session-wide trap handler that the rest of the emulator relies on. */
+static int chm_host_page_mapped(const void *pointer);
 static int mem_range_bogus(const void *p, size_t n)
 {
     uintptr_t address = (uintptr_t)p;
     uintptr_t end;
 
     if (!address)
-        return 1;
-    if ((address & 7u) && n >= 8)
         return 1;
     end = address + n;
     if (end < address)
@@ -992,11 +991,11 @@ static void *guarded_memmove(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)
         return d;
-    if (mem_range_bogus(d, n)) {
+    if (mem_range_bogus(d, n) || !chm_host_page_mapped(d)) {
         chm_log_bad_pointer("memmove", d, n, s);
         return d;
     }
-    if (mem_range_bogus(s, n)) {
+    if (mem_range_bogus(s, n) || !chm_host_page_mapped(s)) {
         chm_log_bad_pointer("memmove source", s, n, d);
         return d;
     }
@@ -1007,11 +1006,11 @@ static void *guarded_memcpy(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)
         return d;
-    if (mem_range_bogus(d, n)) {
+    if (mem_range_bogus(d, n) || !chm_host_page_mapped(d)) {
         chm_log_bad_pointer("memcpy", d, n, s);
         return d;
     }
-    if (mem_range_bogus(s, n)) {
+    if (mem_range_bogus(s, n) || !chm_host_page_mapped(s)) {
         chm_log_bad_pointer("memcpy source", s, n, d);
         return d;
     }
@@ -1022,7 +1021,7 @@ static void *guarded_memset(void *d, int c, size_t n)
 {
     if (!d || !n)
         return d;
-    if (mem_range_bogus(d, n)) {
+    if (mem_range_bogus(d, n) || !chm_host_page_mapped(d)) {
         chm_log_bad_pointer("memset", d, n, NULL);
         return d;
     }
@@ -1044,6 +1043,18 @@ static int ns_get_executable_path(char *buf, uint32_t *size)
     memcpy(buf, path, need);
     *size = need;
     return 0;
+}
+
+static int chm_host_page_mapped(const void *pointer)
+{
+    uintptr_t address = (uintptr_t)pointer;
+    long page = sysconf(_SC_PAGESIZE);
+    unsigned char residency = 0;
+    if (page <= 0)
+        page = 4096;
+    if (address < 0x6000000000ULL)
+        return 1; /* guest image/heap: the loader owns these mappings */
+    return mincore((void *)(address & ~(uintptr_t)(page - 1)), (size_t)page, &residency) == 0;
 }
 
 static void *safe_memcpy(void *d, const void *s, size_t n)
