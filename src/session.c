@@ -299,6 +299,17 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
         *out = (uint64_t)(uintptr_t)chm_runtime_lookup("dyld_stub_binder");
         if (*out) return 1;
     }
+    /* Always try the host libc++ for C++ standard-library ABI symbols before
+       guest image exports: the guest uses Apple's std::string layout while the
+       Android libc++ implementation here expects the NDK layout. */
+    if (!strncmp(name, "__ZNSt3__1", 10) || !strncmp(name, "__ZSt", 5)) {
+        p = chm_frameworks_lookup(name);
+        if (p) {
+            *out = (uint64_t)(uintptr_t)p;
+            chm_session_log(s, "cxx override %s -> %p", name, p);
+            return 1;
+        }
+    }
     if (ordinal == 0) {
         p = chm_sym((chm_image *)img, name);
         if (p) {
