@@ -1379,20 +1379,11 @@ static void *chm_host_symbol(const char *name)
             mapped[out++] = *scan++;
         }
         mapped[out] = 0;
-        void *symbol_address = dlsym(RTLD_DEFAULT, mapped);
-        if (!symbol_address) {
-            static void *cxx_lib;
-            if (!cxx_lib) cxx_lib = dlopen("libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
-            if (cxx_lib) symbol_address = dlsym(cxx_lib, mapped);
-        }
-        /* NDK libc++ uses the St6__ndk1 ABI namespace.  The guest C++ code
-           must bind to those real libc++ routines, not our Foundation shims. */
-        if (symbol_address) {
-            static void *cxx_lib;
-            if (!cxx_lib) cxx_lib = dlopen("libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
-            void *real_cxx = cxx_lib ? dlsym(cxx_lib, mapped) : NULL;
-            if (real_cxx) symbol_address = real_cxx;
-        }
+        static void *cxx_lib;
+        if (!cxx_lib) cxx_lib = dlopen("libc++_shared.so", RTLD_NOW | RTLD_GLOBAL);
+        void *symbol_address = cxx_lib ? dlsym(cxx_lib, mapped) : NULL;
+        if (!symbol_address)
+            symbol_address = dlsym(RTLD_DEFAULT, mapped);
         if (!symbol_address) symbol_address = dlsym(RTLD_DEFAULT, name + 1);
         if (!symbol_address) {
             static void *cxx_lib;
