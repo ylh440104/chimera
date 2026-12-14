@@ -304,6 +304,16 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
     /* Always try the host libc++ for C++ standard-library ABI symbols before
        guest image exports: the guest uses Apple's std::string layout while the
        Android libc++ implementation here expects the NDK layout. */
+    if (!strcmp(name, "__ZSt17current_exceptionv") ||
+        !strcmp(name, "__ZSt9terminatev") ||
+        !strcmp(name, "__ZSt13set_terminatePFvvE") ||
+        !strcmp(name, "__ZSt17rethrow_exceptionSt13exception_ptr")) {
+        p = chm_runtime_lookup(name);
+        if (p) {
+            *out = (uint64_t)(uintptr_t)p;
+            return 1;
+        }
+    }
     if (!strncmp(name, "__ZNSt3__1", 10) || !strncmp(name, "__ZSt", 5)) {
         p = chm_frameworks_lookup(name);
         if (!p) {
