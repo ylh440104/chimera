@@ -145,16 +145,7 @@ static uint64_t chm_pthread_from_mach_thread(unsigned port)
     return (uint64_t)(uintptr_t)pthread_self();
 }
 
-static void *chm_pthread_stack_address(uint64_t thread)
-{
-    pthread_attr_t attributes;
-    void *address = NULL;
-    size_t size = 0;
-    if (pthread_getattr_np((pthread_t)(uintptr_t)thread, &attributes)) return NULL;
-    if (pthread_attr_getstack(&attributes, &address, &size)) address = NULL;
-    pthread_attr_destroy(&attributes);
-    return address ? (char *)address + size : NULL;
-}
+extern void *chm_pthread_stack_address(uint64_t handle);
 
 static int chm_pthread_threadid(uint64_t thread, uint64_t *identifier)
 {

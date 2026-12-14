@@ -392,6 +392,27 @@ static void *pt_self(void)
     return thread;
 }
 
+void *chm_pthread_stack_address(uint64_t handle)
+{
+    pthread_attr_t attributes;
+    void *base = NULL;
+    size_t size = 0;
+    pthread_mutex_lock(&pt_lock);
+    pt_thread *thread = pt_find((void *)(uintptr_t)handle);
+    int result = ESRCH;
+    if (thread && !thread->done && !thread->reaping && !thread->reaped &&
+        (thread->owned || thread == pt_local())) {
+        result = pthread_getattr_np(thread->host, &attributes);
+    } else if (handle == (uint64_t)(uintptr_t)pthread_self()) {
+        result = pthread_getattr_np(pthread_self(), &attributes);
+    }
+    pthread_mutex_unlock(&pt_lock);
+    if (result) return NULL;
+    result = pthread_attr_getstack(&attributes, &base, &size);
+    pthread_attr_destroy(&attributes);
+    return !result && base ? (char *)base + size : NULL;
+}
+
 static int pt_equal(void *first, void *second)
 {
     return first == second;

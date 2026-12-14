@@ -7,6 +7,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <signal.h>
 #include <semaphore.h>
 #include <malloc.h>
 #include <stdarg.h>
@@ -19,6 +20,28 @@
 #include <string.h>
 #include <time.h>
 #include <math.h>
+#if defined(__ANDROID__) && defined(__aarch64__)
+extern void chm_darwin_setjmp(void);
+extern void chm_darwin_fast_setjmp(void);
+extern void chm_darwin_longjmp(void);
+_Static_assert(sizeof(sigset_t) == 8, "Unexpected arm64 signal mask size");
+
+void chm_darwin_save_mask(unsigned char *state)
+{
+    sigset_t mask;
+    int saved = pthread_sigmask(SIG_SETMASK, NULL, &mask) == 0;
+    if (saved) memcpy(state + 168, &mask, sizeof(mask));
+    memcpy(state + 176, &saved, sizeof(saved));
+}
+
+void chm_darwin_restore_mask(const unsigned char *state)
+{
+    sigset_t mask;
+    memcpy(&mask, state + 168, sizeof(mask));
+    pthread_sigmask(SIG_SETMASK, &mask, NULL);
+}
+#endif
+
 #include "mach_port.inc"
 #include "audio_queue.inc"
 #include "audio_unit.inc"
@@ -1426,15 +1449,16 @@ static void *chm_host_symbol(const char *name)
         if (!symbol_address) symbol_address = dlsym(RTLD_DEFAULT, name + 1);
         if (symbol_address) return symbol_address;
     }
-    if (!strcmp(name, "__setjmp")) {
-        static const char *const candidates[] = {"sigsetjmp", "_setjmp", "setjmp"};
-        for (size_t i = 0; i < sizeof(candidates) / sizeof(*candidates); i++) {
-            void *jump = dlsym(RTLD_DEFAULT, candidates[i]);
-            if (jump) return jump;
-        }
-    }
+#if defined(__ANDROID__) && defined(__aarch64__)
+    if (!strcmp(name, "__setjmp")) return (void *)chm_darwin_fast_setjmp;
+    if (!strcmp(name, "_setjmp")) return (void *)chm_darwin_setjmp;
+    if (!strcmp(name, "_longjmp") || !strcmp(name, "__longjmp"))
+        return (void *)chm_darwin_longjmp;
+#else
+    if (!strcmp(name, "__setjmp")) return dlsym(RTLD_DEFAULT, "_setjmp");
     if (!strcmp(symbol, "longjmp") || !strcmp(symbol, "setjmp"))
         return dlsym(RTLD_DEFAULT, symbol);
+#endif
     if (!strcmp(name, "___gxx_personality_v0")) return dlsym(RTLD_DEFAULT, "__gxx_personality_v0");
     if (!strcmp(name, "___cxa_pure_virtual")) return dlsym(RTLD_DEFAULT, "__cxa_pure_virtual");
     if (!strcmp(name, "___cxa_throw")) return dlsym(RTLD_DEFAULT, "__cxa_throw");
