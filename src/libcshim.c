@@ -98,12 +98,16 @@ static void *memchr_impl(const void *p, int c, size_t n)
     return memchr(p, c, n);
 }
 
+static void *safe_memcpy(void *d, const void *s, size_t n);
+static void *safe_memmove(void *d, const void *s, size_t n);
+static void *safe_memset(void *d, int c, size_t n);
+
 static void *memcpy_chk_impl(void *d, const void *s, size_t n, size_t cap)
 {
     (void)cap;
     if (!d || !s || !n)
         return d;
-    return __builtin_memcpy(d, s, n);
+    return safe_memcpy(d, s, n);
 }
 
 static void *memmove_chk_impl(void *d, const void *s, size_t n, size_t cap)
@@ -111,7 +115,7 @@ static void *memmove_chk_impl(void *d, const void *s, size_t n, size_t cap)
     (void)cap;
     if (!d || !s || !n)
         return d;
-    return __builtin_memmove(d, s, n);
+    return safe_memmove(d, s, n);
 }
 
 static int chm_small_pointer(const void *pointer);
@@ -122,11 +126,7 @@ static void *memset_chk_impl(void *p, int v, size_t n, size_t cap)
     (void)cap;
     if (!p || !n)
         return p;
-    if (chm_small_pointer(p)) {
-        chm_log_bad_pointer("memset_chk", p, n, NULL);
-        return p;
-    }
-    return __builtin_memset(p, v, n);
+    return safe_memset(p, v, n);
 }
 
 static char *strcpy_chk_impl(char *d, const char *s, size_t cap)
@@ -858,7 +858,7 @@ void *__memcpy_chk(void *d, const void *s, size_t n, size_t cap)
     (void)cap;
     if (!d || !s || !n)
         return d;
-    return __builtin_memcpy(d, s, n);
+    return safe_memcpy(d, s, n);
 }
 
 void *__memmove_chk(void *d, const void *s, size_t n, size_t cap)
@@ -866,7 +866,7 @@ void *__memmove_chk(void *d, const void *s, size_t n, size_t cap)
     (void)cap;
     if (!d || !s || !n)
         return d;
-    return __builtin_memmove(d, s, n);
+    return safe_memmove(d, s, n);
 }
 
 void *__memset_chk(void *d, int c, size_t n, size_t cap)
@@ -874,7 +874,7 @@ void *__memset_chk(void *d, int c, size_t n, size_t cap)
     (void)cap;
     if (!d || !n)
         return d;
-    return __builtin_memset(d, c, n);
+    return safe_memset(d, c, n);
 }
 #endif
 
@@ -993,13 +993,41 @@ static uintptr_t chm_memory_address(const void *pointer)
 #endif
     return address;
 }
+static int chm_hex_digit(unsigned char value)
+{
+    if (value >= '0' && value <= '9') return value - '0';
+    if (value >= 'a' && value <= 'f') return value - 'a' + 10;
+    if (value >= 'A' && value <= 'F') return value - 'A' + 10;
+    return -1;
+}
+static int chm_parse_hex(const char **cursor, uintptr_t *value)
+{
+    const char *text = *cursor;
+    uintptr_t result = 0;
+    int digit;
+    int count = 0;
+    while ((digit = chm_hex_digit((unsigned char)*text)) >= 0) {
+        if (result > (UINTPTR_MAX - (unsigned)digit) / 16) return 0;
+        result = result * 16 + (unsigned)digit;
+        text++;
+        count++;
+    }
+    if (!count) return 0;
+    *cursor = text;
+    *value = result;
+    return 1;
+}
 static int chm_host_range_mapped(const void *pointer, size_t length, int writable)
 {
     uintptr_t address = chm_memory_address(pointer);
     uintptr_t end;
     uintptr_t current;
-    FILE *maps;
-    char row[512];
+    int descriptor;
+    char buffer[4096];
+    char line[512];
+    size_t used = 0;
+    int overflow = 0;
+    int valid = 0;
     if (!length) return 1;
     if (address < 0x6000000000ULL) return 1;
 #if defined(__ANDROID__) && defined(__aarch64__)
@@ -1009,60 +1037,84 @@ static int chm_host_range_mapped(const void *pointer, size_t length, int writabl
 #endif
     end = address + length;
     current = address;
-    maps = fopen("/proc/self/maps", "re");
-    if (!maps) return 1;
-    while (current < end && fgets(row, sizeof(row), maps)) {
-        unsigned long lo = 0;
-        unsigned long hi = 0;
-        char permissions[5] = {0};
-        if (sscanf(row, "%lx-%lx %4s", &lo, &hi, permissions) != 3) continue;
-        if (current < (uintptr_t)lo) break;
-        if (current >= (uintptr_t)hi) continue;
-        if (permissions[0] != 'r' || (writable && permissions[1] != 'w')) break;
-        if (end <= (uintptr_t)hi) {
-            current = end;
-            break;
+    descriptor = (int)syscall(SYS_openat, AT_FDCWD, "/proc/self/maps", O_RDONLY | O_CLOEXEC, 0);
+    if (descriptor < 0) return 0;
+    for (;;) {
+        ssize_t count = (ssize_t)syscall(SYS_read, descriptor, buffer, sizeof(buffer));
+        if (count <= 0) break;
+        for (ssize_t index = 0; index < count; index++) {
+            unsigned char value = (unsigned char)buffer[index];
+            if (value != '\n') {
+                if (used + 1 < sizeof(line)) line[used++] = (char)value;
+                else overflow = 1;
+                continue;
+            }
+            if (!overflow) {
+                line[used] = 0;
+                const char *cursor = line;
+                uintptr_t low;
+                uintptr_t high;
+                if (chm_parse_hex(&cursor, &low) && *cursor++ == '-' &&
+                    chm_parse_hex(&cursor, &high) && *cursor++ == ' ') {
+                    while (*cursor == ' ') cursor++;
+                    if (address >= 0x6000000000ULL && current < low) {
+                        overflow = 2;
+                        break;
+                    }
+                    if (current >= high) {
+                        used = 0;
+                        overflow = 0;
+                        continue;
+                    }
+                    if (cursor[0] != 'r' || (writable && cursor[1] != 'w')) {
+                        valid = 0;
+                        overflow = 2;
+                        break;
+                    }
+                    current = high < end ? high : end;
+                    if (current == end) {
+                        valid = 1;
+                        overflow = 2;
+                        break;
+                    }
+                }
+            }
+            used = 0;
+            overflow = 0;
         }
-        current = (uintptr_t)hi;
+        if (overflow == 2) break;
     }
-    fclose(maps);
-    return current == end;
+    syscall(SYS_close, descriptor);
+    return valid;
 }
 
+static void *chm_host_safe_copy(void *destination, const void *source, size_t length, int move)
+{
+    uintptr_t dst = chm_memory_address(destination);
+    uintptr_t src = chm_memory_address(source);
+    if (!destination || !source || !length || dst < 0x6000000000ULL || src < 0x6000000000ULL) {
+        if (move) return memmove(destination, source, length);
+        return memcpy(destination, source, length);
+    }
+    if (!chm_host_range_mapped(destination, length, 1) || !chm_host_range_mapped(source, length, 0)) {
+        chm_log_bad_pointer(move ? "memmove" : "memcpy", destination, length, source);
+        return destination;
+    }
+    if (move) return memmove(destination, source, length);
+    return memcpy(destination, source, length);
+}
 static void *guarded_memmove(void *d, const void *s, size_t n)
 {
-    if (!d || !s || !n)
-        return d;
-    if (!chm_host_range_mapped(d, n, 1)) {
-        chm_log_bad_pointer("memmove", d, n, s);
-        return d;
-    }
-    if (!chm_host_range_mapped(s, n, 0)) {
-        chm_log_bad_pointer("memmove source", s, n, d);
-        return d;
-    }
-    return memmove(d, s, n);
+    return chm_host_safe_copy(d, s, n, 1);
 }
-
 static void *guarded_memcpy(void *d, const void *s, size_t n)
 {
-    if (!d || !s || !n)
-        return d;
-    if (!chm_host_range_mapped(d, n, 1)) {
-        chm_log_bad_pointer("memcpy", d, n, s);
-        return d;
-    }
-    if (!chm_host_range_mapped(s, n, 0)) {
-        chm_log_bad_pointer("memcpy source", s, n, d);
-        return d;
-    }
-    return memcpy(d, s, n);
+    return chm_host_safe_copy(d, s, n, 0);
 }
-
 static void *guarded_memset(void *d, int c, size_t n)
 {
-    if (!d || !n)
-        return d;
+    uintptr_t address = chm_memory_address(d);
+    if (!d || !n || address < 0x6000000000ULL) return memset(d, c, n);
     if (!chm_host_range_mapped(d, n, 1)) {
         chm_log_bad_pointer("memset", d, n, NULL);
         return d;
@@ -1085,11 +1137,9 @@ static int ns_get_executable_path(char *buf, uint32_t *size)
     *size = need;
     return 0;
 }
-
 static void *safe_memcpy(void *d, const void *s, size_t n)
 {
-    if (!d || !s || !n)
-        return d;
+    if (!d || !s || !n) return d;
     if (chm_small_pointer(d)) {
         chm_log_bad_pointer("memcpy", d, n, s);
         return d;
@@ -1101,10 +1151,10 @@ static void *safe_memcpy(void *d, const void *s, size_t n)
     return guarded_memcpy(d, s, n);
 }
 
+
 static void *safe_memmove(void *d, const void *s, size_t n)
 {
-    if (!d || !s || !n)
-        return d;
+    if (!d || !s || !n) return d;
     if (chm_small_pointer(d)) {
         chm_log_bad_pointer("memmove", d, n, s);
         return d;
