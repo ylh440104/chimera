@@ -1341,14 +1341,16 @@ static void *cxx_append_bytes_guard(void *self, const char *bytes, size_t length
     if (!bytes || source < 0x10000u || source < 0x40000000u) {
         if (session) {
             unsigned long long w0 = 0, w1 = 0, w2 = 0;
+            unsigned char flag = 0;
             memcpy(&w0, self, 8);
             memcpy(&w1, (const char *)self + 8, 8);
             memcpy(&w2, (const char *)self + 16, 8);
+            memcpy(&flag, (const char *)self + 23, 1);
             chm_session_log(session,
-                            "cxx append invalid src=%p len=%zu this=%p caller=0x%llx words=%llx,%llx,%llx",
+                            "cxx append invalid src=%p len=%zu this=%p caller=0x%llx words=%llx,%llx,%llx flag=0x%02x",
                             bytes, length, self,
                             (unsigned long long)(uintptr_t)__builtin_return_address(0),
-                            w0, w1, w2);
+                            w0, w1, w2, flag);
         }
         /* The callsite is passing a tagged integer as a C string.  Do not
            hand an unrelated Foundation object to libc++ as an std::string. */
