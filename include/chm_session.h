@@ -132,6 +132,7 @@ void chm_pthread_drain(void);
 void chm_pthread_reset(void);
 int chm_pthread_worker(void);
 int chm_pthread_stopping(void);
+unsigned chm_pthread_mach_thread_self(void);
 void chm_dispatch_stop(void);
 void chm_dispatch_reset(void);
 void chm_dispatch_set_session(chm_session *session);

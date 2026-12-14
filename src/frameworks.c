@@ -542,7 +542,7 @@ static unsigned chm_host_self(void)
 
 static unsigned chm_thread_self(void)
 {
-    return (unsigned)pthread_self();
+    return chm_pthread_mach_thread_self();
 }
 
 static void *objc_getProtocol_impl(const char *name)

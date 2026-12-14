@@ -26,6 +26,7 @@ typedef struct pt_thread {
     char name[64];
     int policy, priority;
     int owned, detached, done, joined, joining, reaping, reaped;
+    unsigned mach_port;
     struct pt_thread *next;
 } pt_thread;
 
@@ -386,6 +387,8 @@ static void *pt_self(void)
     thread = calloc(1, sizeof(*thread));
     if (thread) {
         thread->host = pthread_self();
+        thread->mach_port = (unsigned)((uintptr_t)thread >> 4) & 0x0fffffffu;
+        if (!thread->mach_port) thread->mach_port = 1;
         thread->session = g_null_log_session;
         thread->next = pt_threads;
         pt_threads = thread;
@@ -395,6 +398,8 @@ static void *pt_self(void)
     return thread;
 }
 
+static pt_thread *pt_mach_thread_find(unsigned port);
+
 void *chm_pthread_stack_address(uint64_t handle)
 {
     pthread_attr_t attributes;
@@ -402,6 +407,8 @@ void *chm_pthread_stack_address(uint64_t handle)
     size_t size = 0;
     pthread_mutex_lock(&pt_lock);
     pt_thread *thread = pt_find((void *)(uintptr_t)handle);
+    if (!thread && (handle & UINT64_C(0xffffffff00000000)) == 0)
+        thread = pt_mach_thread_find((unsigned)handle);
     int result = ESRCH;
     if (thread && !thread->done && !thread->reaping && !thread->reaped &&
         (thread->owned || thread == pt_local())) {
@@ -421,12 +428,38 @@ static int pt_equal(void *first, void *second)
     return first == second;
 }
 
+static unsigned pt_mach_thread_id(const pt_thread *thread)
+{
+    return thread->mach_port;
+}
+
+static pt_thread *pt_mach_thread_find(unsigned port)
+{
+    if (!port) return NULL;
+    for (pt_thread *thread = pt_threads; thread; thread = thread->next) {
+        if (thread->mach_port == port && !thread->reaped) return thread;
+    }
+    return NULL;
+}
+
+void *chm_pthread_lookup_mach_port(unsigned port)
+{
+    pthread_mutex_lock(&pt_lock);
+    pt_thread *thread = pt_mach_thread_find(port);
+    pthread_mutex_unlock(&pt_lock);
+    return thread;
+}
+
 static unsigned pt_mach_thread_np(void *handle)
 {
     pt_thread *thread = handle ? pt_find(handle) : pt_local();
-    if (!thread) return 0;
-    unsigned value = (unsigned)(((uintptr_t)thread >> 4) & 0x0fffffffu);
-    return value ? value : 1;
+    return thread ? pt_mach_thread_id(thread) : 0;
+}
+
+unsigned chm_pthread_mach_thread_self(void)
+{
+    pt_thread *thread = pt_self();
+    return thread ? pt_mach_thread_id(thread) : 0;
 }
 
 static int pt_invoke(void *context)
@@ -499,6 +532,8 @@ static int pt_create(void **handle, const void *object, void *(*start)(void *), 
         thread->start = start;
         thread->argument = argument;
         pthread_mutex_lock(&pt_lock);
+        thread->mach_port = (unsigned)((uintptr_t)thread >> 4) & 0x0fffffffu;
+        if (!thread->mach_port) thread->mach_port = 1;
         pt_thread *parent = pt_local();
         if (attribute.inherit != 2 && parent) {
             thread->policy = parent->policy;
