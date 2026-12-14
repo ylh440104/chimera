@@ -746,6 +746,7 @@ static int pt_mutex_unlock(void *object)
     return result;
 }
 
+#include "libc_condition.inc"
 static int pt_objc_sync(void *object, int enter)
 {
     if (!object) return 0;
@@ -773,6 +774,7 @@ void chm_pthread_stop(void)
 {
     pthread_mutex_lock(&pt_lock);
     atomic_store(&pt_stopping, 1);
+    pt_conditions_stop();
     pthread_cond_broadcast(&pt_changed);
     pthread_mutex_unlock(&pt_lock);
 }
@@ -785,6 +787,7 @@ void chm_pthread_drain(void)
 void chm_pthread_reset(void)
 {
     pthread_mutex_lock(&pt_lock);
+    pt_conditions_reset();
     while (pt_threads) {
         pt_thread *next = pt_threads->next;
         free(pt_threads);

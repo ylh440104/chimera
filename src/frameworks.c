@@ -517,28 +517,7 @@ static void *metal_copy_devices(void)
     return chm_metal_copy_devices();
 }
 
-static int chm_cond_timedwait_relative(pthread_cond_t *cond, pthread_mutex_t *mutex,
-                                       const struct timespec *relative)
-{
-    struct timespec absolute;
-    int rc;
-    unsigned depth = chm_guest_suspend();
-    if (!relative) {
-        rc = pthread_cond_wait(cond, mutex);
-        chm_guest_resume(depth);
-        return rc;
-    }
-    clock_gettime(CLOCK_REALTIME, &absolute);
-    absolute.tv_sec += relative->tv_sec;
-    absolute.tv_nsec += relative->tv_nsec;
-    if (absolute.tv_nsec >= 1000000000L) {
-        absolute.tv_sec += 1;
-        absolute.tv_nsec -= 1000000000L;
-    }
-    rc = pthread_cond_timedwait(cond, mutex, &absolute);
-    chm_guest_resume(depth);
-    return rc;
-}
+extern int chm_cond_timedwait_relative(void *object, void *lock, const struct timespec *relative);
 
 static uint64_t chm_absolute_time(void)
 {

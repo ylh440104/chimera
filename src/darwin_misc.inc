@@ -111,32 +111,20 @@ static int chm_semaphore_destroy(unsigned task, unsigned semaphore)
     return 0;
 }
 
-static int chm_semaphore_signal(unsigned task, unsigned semaphore)
+static int chm_semaphore_signal(unsigned semaphore)
 {
-    (void)task;
     if (semaphore == 0 || semaphore > CHM_SEMAPHORE_SLOTS) return 4;
     sem_t *sem = g_semaphore_slots[semaphore - 1];
     if (!sem) return 4;
-    sem_post(sem);
-    return 0;
+    return sem_post(sem) ? 4 : 0;
 }
 
-static int chm_semaphore_wait(unsigned task, unsigned semaphore, int milliseconds)
+static int chm_semaphore_wait(unsigned semaphore)
 {
-    struct timespec deadline;
-    (void)task;
     if (semaphore == 0 || semaphore > CHM_SEMAPHORE_SLOTS) return 4;
     sem_t *sem = g_semaphore_slots[semaphore - 1];
     if (!sem) return 4;
-    if (milliseconds <= 0) return sem_wait(sem) ? 4 : 0;
-    clock_gettime(CLOCK_REALTIME, &deadline);
-    deadline.tv_sec += milliseconds / 1000;
-    deadline.tv_nsec += (long)(milliseconds % 1000) * 1000000L;
-    if (deadline.tv_nsec >= 1000000000L) {
-        deadline.tv_sec += 1;
-        deadline.tv_nsec -= 1000000000L;
-    }
-    return sem_timedwait(sem, &deadline) ? 4 : 0;
+    return sem_wait(sem) ? 4 : 0;
 }
 
 static uint64_t chm_pthread_from_mach_thread(unsigned port)
