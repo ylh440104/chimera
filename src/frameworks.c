@@ -1340,48 +1340,36 @@ static void *chm_host_symbol(const char *name)
     const char *symbol;
     if (!name || name[0] != '_') return NULL;
     symbol = name + 1;
-    if (!strncmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE", 68)) {
-        const char *tail = name + 68;
-        if (!strcmp(tail, "6appendEPKc")) return (void *)chm_str_append_cstr;
-        if (!strcmp(tail, "6appendEPKcm")) return (void *)chm_str_append_len;
-        if (!strcmp(tail, "6appendERKS5_mm")) return (void *)chm_str_append_range;
-        if (!strcmp(tail, "6appendEmc")) return (void *)chm_str_append_fill_entry;
-        if (!strcmp(tail, "6assignEPKc")) return (void *)chm_str_assign_cstr;
-        if (!strcmp(tail, "6assignEPKcm")) return (void *)chm_str_assign_len;
-        if (!strcmp(tail, "6insertEmPKc")) return (void *)chm_str_insert_cstr;
-        if (!strcmp(tail, "6resizeEmc")) return (void *)chm_str_resize;
-        if (!strcmp(tail, "7replaceEmmPKcm")) return (void *)chm_str_replace_range;
-        if (!strcmp(tail, "7reserveEm")) return (void *)chm_str_reserve_entry;
-        if (!strcmp(tail, "9__grow_byEmmmmmm")) return (void *)chm_str_grow_by;
-        if (!strcmp(tail, "9push_backEc")) return (void *)chm_str_push_back;
-        if (!strcmp(tail, "6__initEPKcm")) return (void *)chm_str_init;
-        if (!strcmp(tail, "2atEm")) return (void *)chm_str_at;
-        if (!strcmp(tail, "5eraseEmm")) return (void *)chm_str_erase_range;
-        if (!strcmp(tail, "C1ERKS5_") || !strcmp(tail, "C2ERKS5_")) return (void *)chm_str_copy;
-        if (!strcmp(tail, "C1ERKS5_mmRKS4_") || !strcmp(tail, "C2ERKS5_mmRKS4_"))
-            return (void *)chm_str_substr_copy;
-        if (!strcmp(tail, "D1Ev") || !strcmp(tail, "D2Ev")) return (void *)chm_str_destroy;
-        if (!strcmp(tail, "aSERKS5_")) return (void *)chm_str_assign_string;
-        if (!strcmp(tail, "aSEc")) return (void *)chm_str_assign_char;
-        if (!strcmp(tail, "4findEcm")) return (void *)chm_str_find;
-        if (!strcmp(tail, "5rfindEcm")) return (void *)chm_str_rfind;
-        if (!strcmp(tail, "7compareEPKc")) return (void *)chm_str_compare_cstr;
-        if (!strcmp(tail, "7compareEmmPKcm")) return (void *)chm_str_compare_range;
-    }
-    if (!strcmp(name, "__ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE4findEcm"))
-        return (void *)chm_str_find;
-    if (!strcmp(name, "__ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE5rfindEcm"))
-        return (void *)chm_str_rfind;
-    if (!strcmp(name, "__ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE7compareEPKc"))
-        return (void *)chm_str_compare_cstr;
-    if (!strcmp(name, "__ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE7compareEmmPKcm"))
-        return (void *)chm_str_compare_range;
-    if (!strcmp(name, "__ZNKSt3__121__basic_string_commonILb1EE20__throw_length_errorEv"))
-        return (void *)chm_str_throw_length;
-    if (!strcmp(name, "__ZNKSt3__121__basic_string_commonILb1EE20__throw_out_of_rangeEv"))
-        return (void *)chm_str_throw_range;
-    if (!strncmp(name, "__ZNSt3__1plIcNS_11char_traitsIcEENS_9allocatorIcEEEENS_12basic_string", 74))
-        return (void *)chm_str_concat;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6appendEPKc")) return (void *)chm_str_append_cstr;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6appendEPKcm")) return (void *)chm_str_append_len;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6appendERKS5_mm")) return (void *)chm_str_append_range;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6appendEmc")) return (void *)chm_str_append_fill_entry;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6assignEPKc")) return (void *)chm_str_assign_cstr;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6assignEPKcm")) return (void *)chm_str_assign_len;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6insertEmPKc")) return (void *)chm_str_insert_cstr;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6resizeEmc")) return (void *)chm_str_resize;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE7replaceEmmPKcm")) return (void *)chm_str_replace_range;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE7reserveEm")) return (void *)chm_str_reserve_entry;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE9__grow_byEmmmmmm")) return (void *)chm_str_grow_by;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE9push_backEc")) return (void *)chm_str_push_back;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6__initEPKcm")) return (void *)chm_str_init;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE2atEm")) return (void *)chm_str_at;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE5eraseEmm")) return (void *)chm_str_erase_range;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEC1ERKS5_")) return (void *)chm_str_copy;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEC2ERKS5_")) return (void *)chm_str_copy;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEC1ERKS5_mmRKS4_")) return (void *)chm_str_substr_copy;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEC2ERKS5_mmRKS4_")) return (void *)chm_str_substr_copy;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEED1Ev")) return (void *)chm_str_destroy;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEED2Ev")) return (void *)chm_str_destroy;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEaSERKS5_")) return (void *)chm_str_assign_string;
+    if (!strcmp(name, "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEaSEc")) return (void *)chm_str_assign_char;
+    if (!strcmp(name, "__ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE4findEcm")) return (void *)chm_str_find;
+    if (!strcmp(name, "__ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE5rfindEcm")) return (void *)chm_str_rfind;
+    if (!strcmp(name, "__ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE7compareEPKc")) return (void *)chm_str_compare_cstr;
+    if (!strcmp(name, "__ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE7compareEmmPKcm")) return (void *)chm_str_compare_range;
+    if (!strcmp(name, "__ZNKSt3__121__basic_string_commonILb1EE20__throw_length_errorEv")) return (void *)chm_str_throw_length;
+    if (!strcmp(name, "__ZNKSt3__121__basic_string_commonILb1EE20__throw_out_of_rangeEv")) return (void *)chm_str_throw_range;
+    if (!strcmp(name, "__ZNSt3__1plIcNS_11char_traitsIcEENS_9allocatorIcEEEENS_12basic_stringIT_T0_T1_EEPKS6_RKS9_")) return (void *)chm_str_concat;
     if (!strcmp(name, "_getprogname")) return (void *)chm_getprogname_impl;
     if (!strcmp(name, "_pthread_atfork")) return (void *)chm_pthread_atfork_impl;
     if (!strcmp(name, "_OBJC_CLASS_$_NSBundle")) return chm_foundation_lookup_class("NSBundle");
