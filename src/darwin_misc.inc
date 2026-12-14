@@ -127,6 +127,8 @@ static int chm_semaphore_wait(unsigned semaphore)
     return sem_wait(sem) ? 4 : 0;
 }
 
+extern void *chm_pthread_lookup_mach_port(unsigned port);
+
 static uint64_t chm_pthread_from_mach_thread(unsigned port)
 {
     void *thread = chm_pthread_lookup_mach_port(port);
