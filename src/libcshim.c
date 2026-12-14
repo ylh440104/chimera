@@ -411,6 +411,50 @@ int chm_printf_list(const char *fmt, const void *slots)
     return chm_fprintf_list(guest_stdout, fmt, slots);
 }
 
+static int vfprintf_impl(FILE *stream, const char *fmt, va_list ap)
+{
+    char stack_buffer[512];
+    char *text = stack_buffer;
+    va_list copy;
+    int length;
+    int fd;
+
+    if (!fmt) return file_failure(EINVAL);
+    va_copy(copy, ap);
+    length = vsnprintf(stack_buffer, sizeof(stack_buffer), fmt, copy);
+    va_end(copy);
+    if (length < 0) return -1;
+    if ((size_t)length >= sizeof(stack_buffer)) {
+        text = malloc((size_t)length + 1);
+        if (!text) return -1;
+        va_copy(copy, ap);
+        vsnprintf(text, (size_t)length + 1, fmt, copy);
+        va_end(copy);
+    }
+    fd = output_number(stream);
+    if (fd < 0) fd = STDERR_FILENO;
+    if (write_output(fd, text, (size_t)length) != (size_t)length) length = -1;
+    if (text != stack_buffer) free(text);
+    return length;
+}
+
+static int vprintf_impl(const char *fmt, va_list ap)
+{
+    return vfprintf_impl(guest_stdout, fmt, ap);
+}
+
+static int vfprintf_chk_impl(FILE *stream, int flag, const char *fmt, va_list ap)
+{
+    (void)flag;
+    return vfprintf_impl(stream, fmt, ap);
+}
+
+static int vprintf_chk_impl(int flag, const char *fmt, va_list ap)
+{
+    (void)flag;
+    return vfprintf_impl(guest_stdout, fmt, ap);
+}
+
 static int puts_impl(const char *text)
 {
     if (!text) return file_failure(EINVAL);
@@ -1236,6 +1280,10 @@ static const chm_entry g_entries[] = {
     FN("_vsnprintf", chm_snprintf_list, "libc.io"),
     FN("_printf", chm_printf_entry, "libc.io"),
     FN("_fprintf", chm_fprintf_entry, "libc.io"),
+    FN("_vfprintf", vfprintf_impl, "libc.io"),
+    FN("_vprintf", vprintf_impl, "libc.io"),
+    FN("___vfprintf_chk", vfprintf_chk_impl, "libc.io"),
+    FN("___vprintf_chk", vprintf_chk_impl, "libc.io"),
     FN("_fopen", fopen_mapped, "libc.io"),
     FN("_fdopen", fdopen_impl, "libc.io"),
     FN("_freopen", fopen_mapped, "libc.io"),
