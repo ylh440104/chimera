@@ -411,48 +411,16 @@ int chm_printf_list(const char *fmt, const void *slots)
     return chm_fprintf_list(guest_stdout, fmt, slots);
 }
 
-static int vfprintf_impl(FILE *stream, const char *fmt, va_list ap)
-{
-    char stack_buffer[512];
-    char *text = stack_buffer;
-    va_list copy;
-    int length;
-    int fd;
-
-    if (!fmt) return file_failure(EINVAL);
-    va_copy(copy, ap);
-    length = vsnprintf(stack_buffer, sizeof(stack_buffer), fmt, copy);
-    va_end(copy);
-    if (length < 0) return -1;
-    if ((size_t)length >= sizeof(stack_buffer)) {
-        text = malloc((size_t)length + 1);
-        if (!text) return -1;
-        va_copy(copy, ap);
-        vsnprintf(text, (size_t)length + 1, fmt, copy);
-        va_end(copy);
-    }
-    fd = output_number(stream);
-    if (fd < 0) fd = STDERR_FILENO;
-    if (write_output(fd, text, (size_t)length) != (size_t)length) length = -1;
-    if (text != stack_buffer) free(text);
-    return length;
-}
-
-static int vprintf_impl(const char *fmt, va_list ap)
-{
-    return vfprintf_impl(guest_stdout, fmt, ap);
-}
-
-static int vfprintf_chk_impl(FILE *stream, int flag, const char *fmt, va_list ap)
+static int vfprintf_chk_impl(FILE *stream, int flag, const char *fmt, const void *slots)
 {
     (void)flag;
-    return vfprintf_impl(stream, fmt, ap);
+    return chm_fprintf_list(stream, fmt, slots);
 }
 
-static int vprintf_chk_impl(int flag, const char *fmt, va_list ap)
+static int vprintf_chk_impl(int flag, const char *fmt, const void *slots)
 {
     (void)flag;
-    return vfprintf_impl(guest_stdout, fmt, ap);
+    return chm_printf_list(fmt, slots);
 }
 
 static int puts_impl(const char *text)
@@ -1017,12 +985,24 @@ static char *safe_strcpy(char *d, const char *s)
    caller.  Validate the range up front and record it instead.  Validating is
    preferable to an in-process fault handler: installing one here would replace
    the session-wide trap handler that the rest of the emulator relies on. */
+static uintptr_t chm_memory_address(const void *pointer)
+{
+    uintptr_t address = (uintptr_t)pointer;
+#if defined(__ANDROID__) && defined(__aarch64__)
+    address &= UINT64_C(0x00ffffffffffffff);
+#endif
+    return address;
+}
 static int chm_host_page_mapped(const void *pointer);
 static int mem_range_bogus(const void *p, size_t n)
 {
-    uintptr_t address = (uintptr_t)p;
-    uintptr_t end = address + n;
-    return !address || end < address;
+    uintptr_t address = chm_memory_address(p);
+    if (address < UINT64_C(0x10000)) return 1;
+#if defined(__ANDROID__) && defined(__aarch64__)
+    return n > UINT64_C(0x0100000000000000) - address;
+#else
+    return n > UINTPTR_MAX - address;
+#endif
 }
 
 static void *guarded_memmove(void *d, const void *s, size_t n)
@@ -1085,7 +1065,17 @@ static int ns_get_executable_path(char *buf, uint32_t *size)
 
 static int chm_host_page_mapped(const void *pointer)
 {
-    uintptr_t address = (uintptr_t)pointer;
+    uintptr_t address = chm_memory_address(pointer);
+#if defined(__ANDROID__) && defined(__aarch64__)
+    unsigned char residency = 0;
+    long page = sysconf(_SC_PAGESIZE);
+    if (page > 0) {
+        uintptr_t base = address & ~((uintptr_t)page - 1);
+        int result = mincore((void *)base, (size_t)page, &residency);
+        if (result == 0) return 1;
+        if (errno == ENOMEM) return 0;
+    }
+#endif
     if (address < 0x6000000000ULL) return 1;
     FILE *maps = fopen("/proc/self/maps", "re");
     if (!maps) return 1;
@@ -1280,8 +1270,8 @@ static const chm_entry g_entries[] = {
     FN("_vsnprintf", chm_snprintf_list, "libc.io"),
     FN("_printf", chm_printf_entry, "libc.io"),
     FN("_fprintf", chm_fprintf_entry, "libc.io"),
-    FN("_vfprintf", vfprintf_impl, "libc.io"),
-    FN("_vprintf", vprintf_impl, "libc.io"),
+    FN("_vfprintf", chm_fprintf_list, "libc.io"),
+    FN("_vprintf", chm_printf_list, "libc.io"),
     FN("___vfprintf_chk", vfprintf_chk_impl, "libc.io"),
     FN("___vprintf_chk", vprintf_chk_impl, "libc.io"),
     FN("_fopen", fopen_mapped, "libc.io"),
