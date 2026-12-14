@@ -810,7 +810,7 @@ chm_session *chm_libc_session(void)
 static void abort_impl(void)
 {
     if (g_null_log_session)
-        chm_session_log(g_null_log_session, "abort() called");
+        chm_session_log(g_null_log_session, "abort() called guest_lr=%p", __builtin_return_address(0));
     abort();
 }
 

@@ -287,6 +287,16 @@ static void *chm_session_host_imp(chm_session *s, const char *name, void *p, con
     return NULL;
 }
 
+static void *session_cxx_control(chm_session *s, int32_t image, int32_t ordinal, const char *name)
+{
+    void *entry = chm_runtime_lookup(name);
+    if (entry) {
+        chm_session_log(s, "cxx control bind image=%d ordinal=%d %s -> %p", image, ordinal, name, entry);
+        return entry;
+    }
+    return NULL;
+}
+
 static int session_resolve(const chm_image *img, int32_t ordinal, const char *name,
                            bool weak, uint64_t *out, void *ctx)
 {
@@ -308,7 +318,7 @@ static int session_resolve(const chm_image *img, int32_t ordinal, const char *na
         !strcmp(name, "__ZSt9terminatev") ||
         !strcmp(name, "__ZSt13set_terminatePFvvE") ||
         !strcmp(name, "__ZSt17rethrow_exceptionSt13exception_ptr")) {
-        p = chm_runtime_lookup(name);
+        p = session_cxx_control(s, image, ordinal, name);
         if (p) {
             *out = (uint64_t)(uintptr_t)p;
             return 1;
