@@ -1093,16 +1093,16 @@ static void *chm_host_safe_copy(void *destination, const void *source, size_t le
 {
     uintptr_t dst = chm_memory_address(destination);
     uintptr_t src = chm_memory_address(source);
-    if (!destination || !source || !length || dst < 0x6000000000ULL || src < 0x6000000000ULL) {
-        if (move) return memmove(destination, source, length);
-        return memcpy(destination, source, length);
-    }
-    if (!chm_host_range_mapped(destination, length, 1) || !chm_host_range_mapped(source, length, 0)) {
+    if (!destination || !source || !length)
+        return destination;
+    if (dst >= 0x6000000000ULL && src >= 0x6000000000ULL &&
+        (!chm_host_range_mapped(destination, length, 1) ||
+         !chm_host_range_mapped(source, length, 0))) {
         chm_log_bad_pointer(move ? "memmove" : "memcpy", destination, length, source);
         return destination;
     }
-    if (move) return memmove(destination, source, length);
-    return memcpy(destination, source, length);
+    if (move) return memmove((void *)dst, (const void *)src, length);
+    return memcpy((void *)dst, (const void *)src, length);
 }
 static void *guarded_memmove(void *d, const void *s, size_t n)
 {
@@ -1115,12 +1115,12 @@ static void *guarded_memcpy(void *d, const void *s, size_t n)
 static void *guarded_memset(void *d, int c, size_t n)
 {
     uintptr_t address = chm_memory_address(d);
-    if (!d || !n || address < 0x6000000000ULL) return memset(d, c, n);
-    if (!chm_host_range_mapped(d, n, 1)) {
+    if (!d || !n) return d;
+    if (address >= 0x6000000000ULL && !chm_host_range_mapped(d, n, 1)) {
         chm_log_bad_pointer("memset", d, n, NULL);
         return d;
     }
-    return memset(d, c, n);
+    return memset((void *)address, c, n);
 }
 
 static int ns_get_executable_path(char *buf, uint32_t *size)
