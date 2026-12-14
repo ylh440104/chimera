@@ -7,9 +7,10 @@
 
 typedef struct {
     uint64_t signature;
-    int detach, reserved;
+    int detach, inherit;
     uint64_t stack_size, guard_size;
-    unsigned char padding[32];
+    int policy, priority;
+    unsigned char padding[24];
 } pt_attribute;
 
 typedef struct {
@@ -22,6 +23,8 @@ typedef struct pt_thread {
     chm_session *session;
     void *(*start)(void *);
     void *argument, *result;
+    char name[64];
+    int policy, priority;
     int owned, detached, done, joined, joining, reaping, reaped;
     struct pt_thread *next;
 } pt_thread;
@@ -496,6 +499,14 @@ static int pt_create(void **handle, const void *object, void *(*start)(void *), 
         thread->start = start;
         thread->argument = argument;
         pthread_mutex_lock(&pt_lock);
+        pt_thread *parent = pt_local();
+        if (attribute.inherit != 2 && parent) {
+            thread->policy = parent->policy;
+            thread->priority = parent->priority;
+        } else {
+            thread->policy = attribute.policy;
+            thread->priority = attribute.priority;
+        }
         result = chm_pthread_stopping() || !thread->session ? EAGAIN : pthread_create(&thread->host, &native, pt_start, thread);
         if (!result) {
             thread->next = pt_threads;

@@ -1140,6 +1140,7 @@ static char *safe_dirname(char *p)
 
 #include "libc_compat.inc"
 #include "libc_pthread.inc"
+#include "libc_thread_info.inc"
 
 #define FN(n, f, k) { n, (void *)(f), k }
 
@@ -1202,6 +1203,15 @@ static const chm_entry g_entries[] = {
     FN("_pthread_detach", pt_detach, "libc.pthread"),
     FN("_pthread_exit", pt_exit, "libc.pthread"),
     FN("_pthread_self", pt_self, "libc.pthread"),
+    FN("_pthread_setname_np", pt_setname, "libc.pthread"),
+    FN("_pthread_getname_np", pt_getname, "libc.pthread"),
+    FN("_pthread_getschedparam", pt_getsched, "libc.pthread"),
+    FN("_pthread_setschedparam", pt_setsched, "libc.pthread"),
+    FN("_pthread_attr_getinheritsched", pt_attr_getinherit, "libc.pthread"),
+    FN("_pthread_attr_setinheritsched", pt_attr_setinherit, "libc.pthread"),
+    FN("_pthread_attr_setschedpolicy", pt_attr_setpolicy, "libc.pthread"),
+    FN("_pthread_attr_getschedparam", pt_attr_getparam, "libc.pthread"),
+    FN("_pthread_attr_setschedparam", pt_attr_setparam, "libc.pthread"),
     FN("_pthread_equal", pt_equal, "libc.pthread"),
     FN("_pthread_mach_thread_np", pt_mach_thread_np, "libc.pthread"),
     FN("_pthread_attr_init", pt_attr_init, "libc.pthread"),
