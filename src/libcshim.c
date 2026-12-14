@@ -993,27 +993,51 @@ static uintptr_t chm_memory_address(const void *pointer)
 #endif
     return address;
 }
-static int chm_host_page_mapped(const void *pointer);
-static int mem_range_bogus(const void *p, size_t n)
+static int chm_host_range_mapped(const void *pointer, size_t length, int writable)
 {
-    uintptr_t address = chm_memory_address(p);
-    if (address < UINT64_C(0x10000)) return 1;
+    uintptr_t address = chm_memory_address(pointer);
+    uintptr_t end;
+    uintptr_t current;
+    FILE *maps;
+    char row[512];
+    if (!length) return 1;
+    if (address < 0x6000000000ULL) return 1;
 #if defined(__ANDROID__) && defined(__aarch64__)
-    return n > UINT64_C(0x0100000000000000) - address;
+    if (length > UINT64_C(0x0100000000000000) - address) return 0;
 #else
-    return n > UINTPTR_MAX - address;
+    if (length > UINTPTR_MAX - address) return 0;
 #endif
+    end = address + length;
+    current = address;
+    maps = fopen("/proc/self/maps", "re");
+    if (!maps) return 1;
+    while (current < end && fgets(row, sizeof(row), maps)) {
+        unsigned long lo = 0;
+        unsigned long hi = 0;
+        char permissions[5] = {0};
+        if (sscanf(row, "%lx-%lx %4s", &lo, &hi, permissions) != 3) continue;
+        if (current < (uintptr_t)lo) break;
+        if (current >= (uintptr_t)hi) continue;
+        if (permissions[0] != 'r' || (writable && permissions[1] != 'w')) break;
+        if (end <= (uintptr_t)hi) {
+            current = end;
+            break;
+        }
+        current = (uintptr_t)hi;
+    }
+    fclose(maps);
+    return current == end;
 }
 
 static void *guarded_memmove(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)
         return d;
-    if (mem_range_bogus(d, n) || !chm_host_page_mapped(d)) {
+    if (!chm_host_range_mapped(d, n, 1)) {
         chm_log_bad_pointer("memmove", d, n, s);
         return d;
     }
-    if (mem_range_bogus(s, n) || !chm_host_page_mapped(s)) {
+    if (!chm_host_range_mapped(s, n, 0)) {
         chm_log_bad_pointer("memmove source", s, n, d);
         return d;
     }
@@ -1024,11 +1048,11 @@ static void *guarded_memcpy(void *d, const void *s, size_t n)
 {
     if (!d || !s || !n)
         return d;
-    if (mem_range_bogus(d, n) || !chm_host_page_mapped(d)) {
+    if (!chm_host_range_mapped(d, n, 1)) {
         chm_log_bad_pointer("memcpy", d, n, s);
         return d;
     }
-    if (mem_range_bogus(s, n) || !chm_host_page_mapped(s)) {
+    if (!chm_host_range_mapped(s, n, 0)) {
         chm_log_bad_pointer("memcpy source", s, n, d);
         return d;
     }
@@ -1039,13 +1063,12 @@ static void *guarded_memset(void *d, int c, size_t n)
 {
     if (!d || !n)
         return d;
-    if (mem_range_bogus(d, n) || !chm_host_page_mapped(d)) {
+    if (!chm_host_range_mapped(d, n, 1)) {
         chm_log_bad_pointer("memset", d, n, NULL);
         return d;
     }
     return memset(d, c, n);
 }
-
 
 static int ns_get_executable_path(char *buf, uint32_t *size)
 {
@@ -1061,30 +1084,6 @@ static int ns_get_executable_path(char *buf, uint32_t *size)
     memcpy(buf, path, need);
     *size = need;
     return 0;
-}
-
-static int chm_host_page_mapped(const void *pointer)
-{
-    uintptr_t address = chm_memory_address(pointer);
-#if defined(__ANDROID__) && defined(__aarch64__)
-    unsigned char residency = 0;
-    long page = sysconf(_SC_PAGESIZE);
-    if (page > 0) {
-        uintptr_t base = address & ~((uintptr_t)page - 1);
-        int result = mincore((void *)base, (size_t)page, &residency);
-        if (result == 0) return 1;
-        if (errno == ENOMEM) return 0;
-    }
-#endif
-    if (address < 0x6000000000ULL) return 1;
-    FILE *maps = fopen("/proc/self/maps", "re");
-    if (!maps) return 1;
-    char row[512]; int mapped = 0;
-    while (fgets(row, sizeof(row), maps)) {
-        unsigned long lo = 0, hi = 0;
-        if (sscanf(row, "%lx-%lx", &lo, &hi) == 2 && address >= lo && address < hi) { mapped = 1; break; }
-    }
-    fclose(maps); return mapped;
 }
 
 static void *safe_memcpy(void *d, const void *s, size_t n)
