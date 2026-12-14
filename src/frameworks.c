@@ -1335,6 +1335,11 @@ int chm_framework_source_kind(void *type)
 
 #include "cxx_string.inc"
 
+extern void *std_current_exception_impl(void);
+extern void std_terminate_impl(void);
+extern void *std_set_terminate_impl(void *handler);
+extern void std_rethrow_exception_impl(void *ptr);
+
 static void *chm_host_symbol(const char *name)
 {
     static void *sqlite_lib;
@@ -1438,7 +1443,11 @@ static void *chm_host_symbol(const char *name)
     if (!strcmp(symbol, "longjmp") || !strcmp(symbol, "setjmp"))
         return dlsym(RTLD_DEFAULT, symbol);
 #endif
-    if (!strcmp(name, "___gxx_personality_v0")) return dlsym(RTLD_DEFAULT, "__gxx_personality_v0");
+    if (!strcmp(name, "__ZSt17current_exceptionv")) return (void *)std_current_exception_impl;
+    if (!strcmp(name, "__ZSt9terminatev")) return (void *)std_terminate_impl;
+    if (!strcmp(name, "__ZSt13set_terminatePFvvE")) return (void *)std_set_terminate_impl;
+    if (!strcmp(name, "__ZSt17rethrow_exceptionSt13exception_ptr")) return (void *)std_rethrow_exception_impl;
+
     if (!strcmp(name, "___cxa_pure_virtual")) return dlsym(RTLD_DEFAULT, "__cxa_pure_virtual");
     if (!strcmp(name, "___cxa_throw")) return dlsym(RTLD_DEFAULT, "__cxa_throw");
     if (host_libc_symbol(symbol) || host_extra_symbol(symbol)) {

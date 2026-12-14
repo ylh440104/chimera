@@ -678,19 +678,22 @@ static void unwind_resume_impl(void **frame)
     abort();
 }
 
-static void std_terminate_impl(void)
+void std_terminate_impl(void)
 {
     chm_session_log(chm_foundation_session(), "std::terminate reached");
     abort();
 }
-
-static void *std_set_terminate_impl(void *handler)
+void *std_set_terminate_impl(void *handler)
 {
     (void)handler;
     return (void *)(uintptr_t)&std_terminate_impl;
 }
+void *std_current_exception_impl(void)
+{
+    return NULL;
+}
 
-static void std_rethrow_exception_impl(void *ptr)
+void std_rethrow_exception_impl(void *ptr)
 {
     (void)ptr;
     chm_session_log(chm_foundation_session(),
@@ -1457,6 +1460,7 @@ static const chm_entry g_entries[] = {
     FN("__tlv_bootstrap", chm_tlv_bootstrap_entry, "libc.tlv"),
     FN("__tlv_atexit", chm_tlv_atexit, "libc.tlv"),
     FN("__Unwind_Resume", unwind_resume_impl, "unwind"),
+    FN("__ZSt17current_exceptionv", std_current_exception_impl, "cxx"),
     FN("__ZSt9terminatev", std_terminate_impl, "cxx"),
     FN("__ZSt13set_terminatePFvvE", std_set_terminate_impl, "cxx"),
     FN("__ZSt17rethrow_exceptionSt13exception_ptr", std_rethrow_exception_impl, "cxx"),
